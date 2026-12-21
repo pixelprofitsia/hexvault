@@ -10,7 +10,7 @@ export const CLASSES: readonly ClassDef[] = [
     id: 'vanguard',
     name: 'White Paladin',
     title: 'Ivory Plate Knight',
-    tagline: 'Graze undead strikes in ivory plate to snap Holy Spells off cooldown and crit hard.',
+    tagline: 'Dash through danger for fast resets',
     accentColor: '#00F0FF',
     capeColor: '#F4F6FF',
     baseHp: 150,
@@ -30,7 +30,7 @@ export const CLASSES: readonly ClassDef[] = [
     passiveRule: {
       id: 'graze_overclock',
       name: 'Graze Overclock',
-      desc: 'Dashing through enemies or attacks refunds 35% of all Active Spell cooldowns and grants +30% Crit Chance for 2.5s.',
+      desc: 'Dash through attacks: -35% Skill CDs & +30% Crit',
       params: {
         activeCdRefundPct: 0.35,
         critBonusPct: 0.3,
@@ -42,7 +42,7 @@ export const CLASSES: readonly ClassDef[] = [
     id: 'arc_smith',
     name: 'Arc-Smith',
     title: 'Overclock Architect',
-    tagline: 'Pack 5 Auto-Weapons and dump Active Spells to trigger hyper-fire overdrive.',
+    tagline: '5 auto-weapons + cooldown overdrive',
     accentColor: '#FFE600',
     capeColor: '#3A86FF',
     baseHp: 135,
@@ -62,7 +62,7 @@ export const CLASSES: readonly ClassDef[] = [
     passiveRule: {
       id: 'overload_chassis',
       name: 'Overload Chassis',
-      desc: '+1 Auto-Weapon slot (5), +2 Rerolls, +1 Banish. While all Active Spells are on cooldown, Auto-Weapons gain +35% Fire Rate.',
+      desc: '+1 Weapon Slot • +35% Fire Rate while skills cooling',
       params: {
         allOnCdHasteBonus: 0.35,
       },
@@ -72,7 +72,7 @@ export const CLASSES: readonly ClassDef[] = [
     id: 'hex_broker',
     name: 'Hex-Broker',
     title: 'High-Roller Raider',
-    tagline: 'Convert Unbanked Vault Shards into escalating firepower — double down or bust.',
+    tagline: 'Hoard shards for massive firepower',
     accentColor: '#A855F7',
     capeColor: '#FFB703',
     unlockDeedId: 'deed_boss_slayer',
@@ -94,7 +94,7 @@ export const CLASSES: readonly ClassDef[] = [
     passiveRule: {
       id: 'greed_dividend',
       name: 'Greed Dividend',
-      desc: '+15% Elite spawns. Gain +4% Damage & +2% Area per 100 Unbanked Shards (cap +60% / +30%). Skipping Early Extract adds +50% Active AoE.',
+      desc: 'Unbanked Shards boost Damage & Skill Size',
       params: {
         eliteSpawnBonusPct: 0.15,
         dmgPer100Shards: 0.04,

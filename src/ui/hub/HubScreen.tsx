@@ -1,19 +1,16 @@
 import React, { useState } from 'react';
 import {
-  AUTO_WEAPONS,
   BOSS_BAILIFF,
   CLASSES,
   DEEDS,
   GEAR_ITEMS,
   LEVEL1_MAP,
-  PASSIVES,
-  TAG_PERKS,
   getClassDef,
   getGearBySlot,
   getGearDef,
 } from '@data/index';
-import type { BuildTag, GearItemDef, GearSlot, GearStatKey } from '@data/schemas';
-import type { VisualSettings } from '@sim/meta/SaveSchema';
+import type { GearItemDef, GearSlot, GearStatKey } from '@data/schemas';
+import type { SaveState, VisualSettings } from '@sim/meta/SaveSchema';
 import type { UiBridge, UiSnapshot } from '@ui/UiBridge';
 
 interface HubScreenProps {
@@ -21,7 +18,7 @@ interface HubScreenProps {
   bridge: UiBridge;
 }
 
-type HubTab = 'loadout' | 'forge' | 'expedition' | 'settings';
+type HubTab = 'loadout' | 'raid' | 'settings';
 
 const SLOTS: readonly { slot: GearSlot; label: string }[] = [
   { slot: 'weapon', label: 'WEAPON' },
@@ -38,40 +35,125 @@ const PREVIEW_ASSETS = {
 } as const;
 
 const STAT_LABELS: Record<GearStatKey, string> = {
-  moveSpeedPct: 'Move Speed',
-  areaPct: 'Area',
-  dashCdPct: 'Dash CDR',
-  satchelBonusPct: 'Satchel Yield',
+  moveSpeedPct: 'Speed',
+  areaPct: 'Size',
+  dashCdPct: 'Dash CD',
+  satchelBonusPct: 'Shards',
   pickupRadiusPct: 'Magnet',
   damagePct: 'Damage',
   maxHpFlat: 'Max HP',
-  critChancePct: 'Crit Chance',
-  hazardSlowResistPct: 'Slow Resist',
-  shieldRegenSec: 'Shield Regen',
+  critChancePct: 'Crit',
+  hazardSlowResistPct: 'Slow Res',
+  shieldRegenSec: 'Shield CD',
 };
 
-function formatStatDelta(key: GearStatKey, value: number): string {
-  if (key === 'maxHpFlat') return `${value >= 0 ? '+' : ''}${value} ${STAT_LABELS[key]}`;
+function formatStatChip(key: GearStatKey, value: number): string {
+  if (key === 'maxHpFlat') return `${value >= 0 ? '+' : ''}${Math.round(value)} ${STAT_LABELS[key]}`;
   if (key === 'shieldRegenSec') return `${value}s ${STAT_LABELS[key]}`;
+  if (key === 'dashCdPct') {
+    const pct = Math.round(value * 100);
+    return `-${Math.abs(pct)}% ${STAT_LABELS[key]}`;
+  }
   const pct = Math.round(value * 100);
   return `${pct >= 0 ? '+' : ''}${pct}% ${STAT_LABELS[key]}`;
 }
 
-function formatTag(tag: BuildTag): string {
-  return tag.toUpperCase();
+function getActiveStatChips(item: GearItemDef, level: number): string[] {
+  const totals: Partial<Record<GearStatKey, number>> = { ...item.baseStats };
+  let totalCdRed = 0;
+
+  for (const tier of item.upgradeTiers) {
+    if (tier.level > level) break;
+    if (tier.cdReductionPct) {
+      totalCdRed += tier.cdReductionPct;
+    }
+    for (const [k, v] of Object.entries(tier.statDelta)) {
+      const statKey = k as GearStatKey;
+      totals[statKey] = (totals[statKey] ?? 0) + (v as number);
+    }
+  }
+
+  const chips: string[] = [];
+  for (const [k, v] of Object.entries(totals)) {
+    if (typeof v === 'number' && Math.abs(v) > 0.0001) {
+      chips.push(formatStatChip(k as GearStatKey, v));
+    }
+  }
+  if (totalCdRed > 0.001) {
+    chips.push(`-${Math.round(totalCdRed * 100)}% Skill CD`);
+  }
+  return chips;
 }
 
-function getSlotThumbnail(slot: GearSlot): string | null {
-  switch (slot) {
-    case 'weapon':
-      return PREVIEW_ASSETS.sword;
-    case 'offhand':
-      return PREVIEW_ASSETS.shield;
-    case 'mount':
-      return PREVIEW_ASSETS.warhorse;
-    default:
-      return null;
+function canAffordItemAction(item: GearItemDef, save: Readonly<SaveState>): 'upgrade' | 'craft' | null {
+  const owned = save.ownedGear[item.id];
+  if (owned) {
+    if (owned.level >= 5) return null;
+    const nextTier = item.upgradeTiers.find((t) => t.level === owned.level + 1);
+    if (!nextTier) return null;
+    const shardCost = nextTier.shardCost;
+    const coreCost = nextTier.bossCoreCost ?? 0;
+    return save.shards >= shardCost && save.bossCores >= coreCost ? 'upgrade' : null;
   }
+  if (!item.craftCost) return null;
+  const hasBp = save.unlockedBlueprints.includes(item.craftCost.blueprintId);
+  if (!hasBp) return null;
+  const shardCost = item.craftCost.shards;
+  const coreCost = item.craftCost.bossCores ?? 0;
+  return save.shards >= shardCost && save.bossCores >= coreCost ? 'craft' : null;
+}
+
+function slotHasActionableUpgrade(slot: GearSlot, save: Readonly<SaveState>): boolean {
+  const items = getGearBySlot(slot);
+  return items.some((item) => canAffordItemAction(item, save) !== null);
+}
+
+function GearThumb({ item, size = 32 }: { item: GearItemDef; size?: number }) {
+  if (item.id === 'arc_cleaver') {
+    return <img src={PREVIEW_ASSETS.sword} alt="" draggable={false} />;
+  }
+  if (item.id === 'aegis_grimoire') {
+    return <img src={PREVIEW_ASSETS.shield} alt="" draggable={false} />;
+  }
+  if (item.id === 'volt_strider') {
+    return <img src={PREVIEW_ASSETS.warhorse} alt="" draggable={false} />;
+  }
+
+  // Distinct crisp vector icon for Blueprint & Cape gear
+  const c = item.accentColor || '#00F0FF';
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+      {item.slot === 'cape' ? (
+        <path
+          d="M16 4 L25 9 L23 28 L16 23 L9 28 L7 9 Z"
+          fill={c}
+          stroke="#0B0A14"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+      ) : item.id === 'ricochet_repeater' ? (
+        <g stroke="#0B0A14" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="5,24 14,10 19,20 27,8" fill="none" stroke={c} strokeWidth="3.5" />
+          <circle cx="27" cy="8" r="3.5" fill="#FFE600" />
+        </g>
+      ) : item.id === 'vortex_lantern' ? (
+        <g stroke="#0B0A14" strokeWidth="2.2">
+          <polygon points="10,10 22,10 25,25 7,25" fill={c} />
+          <circle cx="16" cy="18" r="4" fill="#F8F7FF" />
+          <path d="M11 10 Q16 4 21 10" fill="none" stroke="#FFE600" strokeWidth="2.4" />
+        </g>
+      ) : (
+        /* Gale Manta */
+        <path
+          d="M4 18 Q11 8 16 12 Q21 8 28 18 Q21 24 16 20 Q11 24 4 18 Z"
+          fill={c}
+          stroke="#0B0A14"
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
 }
 
 /**
@@ -100,7 +182,6 @@ const ComicPaperDoll: React.FC<{
 
   return (
     <div key={bounceKey} className="hv-doll-svg-wrap hv-doll-bounce">
-      {/* Graphic-novel starburst backdrop tinted by selected class */}
       <svg
         className="hv-doll-burst"
         viewBox="0 0 320 240"
@@ -115,10 +196,8 @@ const ComicPaperDoll: React.FC<{
         />
       </svg>
 
-      {/* Grounded comic shadow */}
       <div className="hv-doll-ground" aria-hidden="true" />
 
-      {/* Rear Heroic Armored Warhorse */}
       <img
         src={PREVIEW_ASSETS.warhorse}
         alt={mount.name}
@@ -128,7 +207,6 @@ const ComicPaperDoll: React.FC<{
         draggable={false}
       />
 
-      {/* Foreground Heroic White Plate Knight */}
       <img
         src={PREVIEW_ASSETS.knight}
         alt={`${cls.name} — White Plate Knight`}
@@ -137,7 +215,6 @@ const ComicPaperDoll: React.FC<{
         draggable={false}
       />
 
-      {/* Desktop Floating Weapon & Offhand Relic Emblems */}
       <button
         type="button"
         className={`hv-doll-relic hv-doll-relic--sword ${
@@ -171,8 +248,6 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
   const selectedClass = getClassDef(save.selectedClassId);
   const slotItems = getGearBySlot(selectedSlot);
-  const ownedItems = GEAR_ITEMS.filter((g) => Boolean(save.ownedGear[g.id]));
-  const unownedItems = GEAR_ITEMS.filter((g) => !save.ownedGear[g.id]);
 
   const handleSelectClass = (classId: string) => {
     bridge.dispatch({ type: 'select_class', classId });
@@ -184,110 +259,200 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
     setDollBounceKey((k) => k + 1);
   };
 
+  const handleUpgradeGear = (gearId: string) => {
+    bridge.dispatch({ type: 'upgrade_gear', gearId });
+    setDollBounceKey((k) => k + 1);
+  };
+
+  const handleCraftBlueprint = (gearId: string) => {
+    bridge.dispatch({ type: 'craft_blueprint', gearId });
+    setDollBounceKey((k) => k + 1);
+  };
+
   const patchSettings = (patch: Partial<VisualSettings>) => {
     bridge.dispatch({ type: 'update_settings', patch });
   };
 
-  const renderGearCard = (item: GearItemDef) => {
+  const renderStructuredGearCard = (item: GearItemDef) => {
     const owned = save.ownedGear[item.id];
+    const curLv = owned?.level ?? 1;
     const isEquipped = save.equippedGear[item.slot] === item.id;
     const hasBlueprint = item.craftCost
       ? save.unlockedBlueprints.includes(item.craftCost.blueprintId)
       : true;
 
+    const nextTier = owned ? item.upgradeTiers.find((t) => t.level === curLv + 1) : undefined;
+    const upgradeShardCost = nextTier?.shardCost ?? 0;
+    const upgradeCoreCost = nextTier?.bossCoreCost ?? 0;
+    const canUpgrade =
+      Boolean(owned && nextTier) &&
+      save.shards >= upgradeShardCost &&
+      save.bossCores >= upgradeCoreCost;
+
+    const craftShardCost = item.craftCost?.shards ?? 60;
+    const craftCoreCost = item.craftCost?.bossCores ?? 0;
+    const canCraft =
+      !owned && hasBlueprint && save.shards >= craftShardCost && save.bossCores >= craftCoreCost;
+
+    const statChips = getActiveStatChips(item, owned ? curLv : 1);
+
+    const nextDeltaParts: string[] = [];
+    if (nextTier) {
+      for (const [k, v] of Object.entries(nextTier.statDelta)) {
+        nextDeltaParts.push(formatStatChip(k as GearStatKey, v as number));
+      }
+      if (nextTier.cdReductionPct) {
+        nextDeltaParts.push(`-${Math.round(nextTier.cdReductionPct * 100)}% CD`);
+      }
+    }
+
     return (
       <div
         key={item.id}
-        className={`hv-item-card ${isEquipped ? 'hv-item-card--equipped' : ''}`}
+        className={`hv-gear-card ${isEquipped ? 'hv-gear-card--equipped' : ''} ${
+          !owned && !hasBlueprint ? 'hv-gear-card--locked' : ''
+        }`}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <div>
-            <div className="hv-display" style={{ fontSize: 17, color: item.accentColor }}>
-              {item.name}
-              {owned && (
-                <span style={{ fontSize: 12, color: '#FFE600', marginLeft: 8 }}>
-                  LV {owned.level}/5
-                </span>
+        {/* ROW 1: IDENTITY (Icon + Bold Name + Level Dots + Status Badge) */}
+        <div className="hv-gear-head">
+          <div className="hv-gear-identity">
+            <span className="hv-gear-icon" aria-hidden="true">
+              <GearThumb item={item} size={28} />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div className="hv-display hv-gear-name" style={{ color: item.accentColor }}>
+                {item.name}
+              </div>
+              {owned ? (
+                <div className="hv-gear-level-row">
+                  <div className="hv-gear-dots" aria-hidden="true">
+                    {[1, 2, 3, 4, 5].map((lv) => (
+                      <span
+                        key={lv}
+                        className={`hv-gear-dot ${lv <= curLv ? 'hv-gear-dot--on' : ''}`}
+                      />
+                    ))}
+                  </div>
+                  <span className="hv-gear-lv-label hv-tabular">LV {curLv}/5</span>
+                </div>
+              ) : (
+                <div className="hv-gear-tagline">{item.tagline}</div>
               )}
             </div>
-            <div style={{ fontSize: 12, color: '#C8C6E8' }}>{item.tagline}</div>
           </div>
 
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-            {item.tags.map((t) => (
-              <span key={t} className={`hv-tag hv-tag--${t}`}>
-                {formatTag(t)}
+          {isEquipped ? (
+            <span className="hv-status-pill hv-status-pill--equipped">EQUIPPED</span>
+          ) : !owned && hasBlueprint ? (
+            <span className="hv-status-pill hv-status-pill--craft">READY TO CRAFT</span>
+          ) : !owned ? (
+            <span className="hv-status-pill hv-status-pill--locked">LOCKED</span>
+          ) : null}
+        </div>
+
+        {/* ROW 2: STRUCTURED INFO GRID (2 crisp labeled lines, zero paragraphs) */}
+        <div className="hv-gear-info">
+          {item.activeSpell ? (
+            <div className="hv-gear-row">
+              <span className="hv-gear-key hv-gear-key--skill">SKILL</span>
+              <span className="hv-gear-val">
+                <strong style={{ color: '#FFE600' }}>{item.activeSpell.name}</strong>
+                <span className="hv-gear-cd hv-tabular"> ({item.activeSpell.cooldownSec}s)</span>
+                {' — '}
+                {item.activeSpell.description}
               </span>
-            ))}
-          </div>
+            </div>
+          ) : item.dashHook ? (
+            <div className="hv-gear-row">
+              <span className="hv-gear-key hv-gear-key--dash">DASH</span>
+              <span className="hv-gear-val">
+                <strong style={{ color: '#FFE600' }}>{item.dashHook.name}</strong>
+                {' — '}
+                {item.dashHook.description}
+              </span>
+            </div>
+          ) : null}
+
+          {statChips.length > 0 && (
+            <div className="hv-gear-row">
+              <span className="hv-gear-key hv-gear-key--stats">STATS</span>
+              <div className="hv-stat-chips">
+                {statChips.map((chip) => (
+                  <span key={chip} className="hv-stat-pill">
+                    {chip}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="hv-item-split">
-          <div>
-            <div className="hv-display" style={{ fontSize: 11, color: '#00F5A0', marginBottom: 3 }}>
-              AUTO / PASSIVE
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {Object.entries(item.baseStats).map(([k, v]) => (
-                <span key={k} style={{ color: '#F8F7FF', fontWeight: 700 }}>
-                  {formatStatDelta(k as GearStatKey, v as number)}
-                </span>
-              ))}
-              {item.autoWeaponId && (
-                <span style={{ color: '#FFE600', fontSize: 11 }}>Auto-Weapon Slot #1</span>
-              )}
-            </div>
-          </div>
-
-          <div>
-            {item.activeSpell ? (
-              <>
-                <div className="hv-display" style={{ fontSize: 11, color: '#00F0FF', marginBottom: 3 }}>
-                  ACTIVE • {item.activeSpell.cooldownSec}s CD
-                </div>
-                <strong style={{ color: '#FFE600' }}>{item.activeSpell.name}: </strong>
-                <span style={{ color: '#D8D6F2' }}>{item.activeSpell.description}</span>
-              </>
-            ) : item.dashHook ? (
-              <>
-                <div className="hv-display" style={{ fontSize: 11, color: '#FF4D3D', marginBottom: 3 }}>
-                  CAPE DASH HOOK
-                </div>
-                <strong style={{ color: '#FFE600' }}>{item.dashHook.name}: </strong>
-                <span style={{ color: '#D8D6F2' }}>{item.dashHook.description}</span>
-              </>
-            ) : null}
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 11.5, color: '#A5A3C8' }}>
-            {owned
-              ? owned.level >= 5
-                ? 'MAX FORGE MASTERY'
-                : 'Upgradeable in Forge (Lv 1→5)'
-              : hasBlueprint
-                ? `Ready to craft (${item.craftCost?.shards ?? 60} Shards)`
-                : 'Drops from Elites, Runic Well, or Deeds'}
-          </span>
-
+        {/* ROW 3: INLINE FORGE & ACTION BAR */}
+        <div className="hv-gear-forge-bar">
           {owned ? (
-            <button
-              type="button"
-              className={`hv-btn hv-btn--sm ${isEquipped ? 'hv-btn--emerald' : 'hv-btn--cyan'}`}
-              disabled={isEquipped}
-              onClick={() => handleEquipGear(item.id)}
-            >
-              <span>{isEquipped ? 'EQUIPPED ✓' : 'EQUIP'}</span>
-            </button>
+            <>
+              <div className="hv-gear-next">
+                {nextTier ? (
+                  <>
+                    <span className="hv-gear-next-label">NEXT LV {nextTier.level}:</span>
+                    <span className="hv-gear-next-val">
+                      {nextDeltaParts.join(' • ')}
+                      {nextTier.perkText ? ` • ★ ${nextTier.perkText}` : ''}
+                    </span>
+                  </>
+                ) : (
+                  <span className="hv-gear-maxed">★ MAXED</span>
+                )}
+              </div>
+
+              <div className="hv-gear-actions">
+                <button
+                  type="button"
+                  className={`hv-btn hv-gear-btn ${isEquipped ? 'hv-btn--emerald' : 'hv-btn--cyan'}`}
+                  disabled={isEquipped}
+                  onClick={() => handleEquipGear(item.id)}
+                >
+                  <span>{isEquipped ? '✓ EQUIPPED' : 'EQUIP'}</span>
+                </button>
+
+                {nextTier && (
+                  <button
+                    type="button"
+                    className={`hv-btn hv-gear-btn ${canUpgrade ? 'hv-btn--gold' : ''}`}
+                    disabled={!canUpgrade}
+                    onClick={() => handleUpgradeGear(item.id)}
+                  >
+                    <span className="hv-tabular">
+                      ↑ UPGRADE • ◆ {upgradeShardCost}
+                      {upgradeCoreCost > 0 ? ` ⬡ ${upgradeCoreCost}` : ''}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </>
+          ) : hasBlueprint ? (
+            <>
+              <div className="hv-gear-next">
+                <span className="hv-gear-next-label" style={{ color: '#00F0FF' }}>
+                  BLUEPRINT UNLOCKED
+                </span>
+              </div>
+              <div className="hv-gear-actions">
+                <button
+                  type="button"
+                  className={`hv-btn hv-gear-btn ${canCraft ? 'hv-btn--gold' : 'hv-btn--cyan'}`}
+                  disabled={!canCraft}
+                  onClick={() => handleCraftBlueprint(item.id)}
+                >
+                  <span className="hv-tabular">
+                    🔨 CRAFT • ◆ {craftShardCost}
+                    {craftCoreCost > 0 ? ` ⬡ ${craftCoreCost}` : ''}
+                  </span>
+                </button>
+              </div>
+            </>
           ) : (
-            <button
-              type="button"
-              className="hv-btn hv-btn--sm hv-btn--gold"
-              onClick={() => setActiveTab('forge')}
-            >
-              <span>{hasBlueprint ? 'CRAFT IN FORGE →' : 'VIEW IN FORGE'}</span>
-            </button>
+            <div className="hv-gear-locked-note">🔒 Unlock from Elites or Shrine</div>
           )}
         </div>
       </div>
@@ -296,7 +461,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
   return (
     <div className="hv-hub" data-ui-interactive="true" aria-label="HEXVAULT Safehouse Hub">
-      {/* SINGLE-ROW TOP BAR */}
+      {/* SINGLE-ROW TOP BAR — 3 CLEAN TABS ONLY */}
       <header className="hv-hub-topbar">
         <div className="hv-hub-brand">
           <div className="hv-logo">
@@ -307,22 +472,18 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
           <nav className="hv-hub-tabs" aria-label="Hub Navigation">
             {(
               [
-                ['loadout', 'LOADOUT', 'LOADOUT'],
-                ['forge', 'FORGE', 'FORGE'],
-                ['expedition', 'EXPEDITION', 'RAID'],
-                ['settings', 'DEEDS & SETTINGS', 'DEEDS'],
+                ['loadout', 'LOADOUT'],
+                ['raid', 'RAID'],
+                ['settings', 'SETTINGS'],
               ] as const
-            ).map(([id, fullLabel, shortLabel]) => (
+            ).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
                 className={`hv-btn hv-hub-tab ${activeTab === id ? 'hv-hub-tab--active' : ''}`}
                 onClick={() => setActiveTab(id)}
               >
-                <span>
-                  <span className="hv-label-full">{fullLabel}</span>
-                  <span className="hv-label-short">{shortLabel}</span>
-                </span>
+                <span>{label}</span>
               </button>
             ))}
           </nav>
@@ -356,26 +517,13 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
       {/* TAB CONTENT */}
       <main className="hv-hub-body">
-        {/* TAB 1: LOADOUT + LIVE WHITE KNIGHT & WARHORSE PAPER-DOLL */}
+        {/* TAB 1: UNIFIED LOADOUT + INLINE FORGE */}
         {activeTab === 'loadout' && (
           <div className="hv-loadout-grid">
-            {/* LEFT: PAPER-DOLL STAGE + 4 SLOT FRAMES */}
+            {/* LEFT PANE: CLASS + WHITE KNIGHT & WARHORSE STAGE + 4 SLOT TILES */}
             <section className="hv-paperdoll-stage hv-halftone-accent">
               <div style={{ position: 'relative', zIndex: 2 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                  <div>
-                    <div className="hv-display" style={{ fontSize: 18, color: selectedClass.accentColor }}>
-                      {selectedClass.name}
-                    </div>
-                    <div style={{ fontSize: 11.5, color: '#C8C6E8', fontWeight: 700 }}>
-                      {selectedClass.title} • {selectedClass.autoWeaponSlots} Slots • {selectedClass.baseHp} HP
-                    </div>
-                  </div>
-                  <span className="hv-tag hv-tag--kinetic">{selectedClass.passiveRule.name}</span>
-                </div>
-
-                {/* Class Switcher */}
-                <div style={{ display: 'flex', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                   {CLASSES.map((cls) => {
                     const unlocked = save.unlockedClasses.includes(cls.id);
                     const active = save.selectedClassId === cls.id;
@@ -385,7 +533,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                         type="button"
                         className={`hv-btn hv-btn--sm ${active ? 'hv-btn--gold' : ''}`}
                         disabled={!unlocked}
-                        title={unlocked ? cls.tagline : cls.unlockHint ?? 'Locked'}
+                        title={unlocked ? cls.passiveRule.desc : cls.unlockHint ?? 'Locked'}
                         onClick={() => handleSelectClass(cls.id)}
                       >
                         <span>
@@ -395,6 +543,12 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                       </button>
                     );
                   })}
+                </div>
+                <div className="hv-class-passive-line">
+                  <strong style={{ color: selectedClass.accentColor }}>
+                    {selectedClass.baseHp} HP • {selectedClass.autoWeaponSlots} Slots:
+                  </strong>{' '}
+                  {selectedClass.passiveRule.desc}
                 </div>
               </div>
 
@@ -406,29 +560,15 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                 bounceKey={dollBounceKey}
               />
 
-              <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div
-                  className="hv-doll-passive-box"
-                  style={{
-                    background: 'rgba(11,10,20,0.72)',
-                    border: '2px solid #0B0A14',
-                    padding: '6px 9px',
-                    fontSize: 12,
-                    color: '#DFDDF7',
-                  }}
-                >
-                  <strong style={{ color: '#FFE600' }}>{selectedClass.passiveRule.name}: </strong>
-                  {selectedClass.passiveRule.desc}
-                </div>
-
-                {/* 4 Anchored Comic Gear Slot Frames with Relic Thumbnails */}
+              {/* 4 Equipped Gear Slot Tiles with Live Upgrade ↑ Indicators */}
+              <div style={{ position: 'relative', zIndex: 2 }}>
                 <div className="hv-slot-grid">
                   {SLOTS.map(({ slot, label }) => {
                     const eqId = save.equippedGear[slot];
                     const def = getGearDef(eqId);
                     const lvl = save.ownedGear[eqId]?.level ?? 1;
                     const isSelected = selectedSlot === slot;
-                    const thumb = getSlotThumbnail(slot);
+                    const hasUpgrade = slotHasActionableUpgrade(slot, save);
                     return (
                       <button
                         key={slot}
@@ -436,27 +576,25 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                         className={`hv-slot-card ${isSelected ? 'hv-slot-card--selected' : ''}`}
                         onClick={() => setSelectedSlot(slot)}
                       >
+                        {hasUpgrade && (
+                          <span
+                            className="hv-upgrade-pip"
+                            title="Upgrade or Blueprint Craft Ready"
+                            aria-label="Upgrade Available"
+                          >
+                            ↑
+                          </span>
+                        )}
                         <div className="hv-slot-card-inner">
                           <span className="hv-slot-thumb" aria-hidden="true">
-                            {thumb ? (
-                              <img src={thumb} alt="" draggable={false} />
-                            ) : (
-                              <svg width="18" height="18" viewBox="0 0 20 20">
-                                <path
-                                  d="M10 2 L16 6 L15 18 L10 15 L5 18 L4 6 Z"
-                                  fill={def.accentColor}
-                                  stroke="#0B0A14"
-                                  strokeWidth="2"
-                                />
-                              </svg>
-                            )}
+                            <GearThumb item={def} size={22} />
                           </span>
                           <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
                             <span
                               className="hv-display"
                               style={{ fontSize: 10, color: isSelected ? '#FFE600' : '#9B99BF' }}
                             >
-                              {label} • LV {lvl}
+                              {label} • LV {lvl}/5
                             </span>
                             <span
                               className="hv-display"
@@ -480,48 +618,38 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
               </div>
             </section>
 
-            {/* RIGHT: SLOT INVENTORY & DEPLOY */}
+            {/* RIGHT PANE: SLOT SELECTOR + INLINE-FORGE ITEM CARDS */}
             <section className="hv-loadout-stash">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                <div className="hv-display" style={{ fontSize: 18, color: '#FFE600' }}>
-                  {selectedSlot.toUpperCase()} STASH
-                </div>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  {SLOTS.map(({ slot, label }) => (
+              <div className="hv-slot-pills">
+                {SLOTS.map(({ slot, label }) => {
+                  const hasUpgrade = slotHasActionableUpgrade(slot, save);
+                  return (
                     <button
                       key={slot}
                       type="button"
-                      className={`hv-btn hv-btn--sm ${selectedSlot === slot ? 'hv-btn--cyan' : ''}`}
+                      className={`hv-btn hv-btn--sm hv-slot-pill-btn ${
+                        selectedSlot === slot ? 'hv-btn--cyan' : ''
+                      }`}
                       onClick={() => setSelectedSlot(slot)}
                     >
-                      <span>{label}</span>
+                      <span>
+                        {label}
+                        {hasUpgrade && <span className="hv-pill-up">↑</span>}
+                      </span>
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-                {slotItems.map(renderGearCard)}
-              </div>
+              <div className="hv-gear-list">{slotItems.map(renderStructuredGearCard)}</div>
 
-              <div
-                className="hv-panel-flat hv-loadout-deploy-footer"
-                style={{
-                  marginTop: 'auto',
-                  padding: '12px 16px',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 12,
-                }}
-              >
+              <div className="hv-panel-flat hv-loadout-deploy-footer">
                 <div>
                   <div className="hv-display" style={{ fontSize: 15, color: '#00F5A0' }}>
-                    NEXT RAID: {LEVEL1_MAP.name}
+                    {LEVEL1_MAP.name}
                   </div>
-                  <div style={{ fontSize: 12.5, color: '#C8C6E8' }}>
-                    {LEVEL1_MAP.subtitle} • Boss: {BOSS_BAILIFF.name} ({BOSS_BAILIFF.subtitle})
+                  <div style={{ fontSize: 12, color: '#C8C6E8' }}>
+                    Boss: {BOSS_BAILIFF.name} • {LEVEL1_MAP.subtitle}
                   </div>
                 </div>
                 <button
@@ -536,142 +664,8 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
           </div>
         )}
 
-        {/* TAB 2: FORGE (Lv 1→5 Upgrades + Blueprint Crafting) */}
-        {activeTab === 'forge' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div>
-              <div className="hv-display" style={{ fontSize: 18, color: '#FFE600', marginBottom: 8 }}>
-                ARMORY FORGE • UPGRADE OWNED GEAR (LV 1 → 5)
-              </div>
-              <div className="hv-hub-cards-grid">
-                {ownedItems.map((item) => {
-                  const curLv = save.ownedGear[item.id]?.level ?? 1;
-                  const nextTier = item.upgradeTiers.find((t) => t.level === curLv + 1);
-                  const shardCost = nextTier?.shardCost ?? 0;
-                  const coreCost = nextTier?.bossCoreCost ?? 0;
-                  const canAfford =
-                    Boolean(nextTier) && save.shards >= shardCost && save.bossCores >= coreCost;
-
-                  return (
-                    <div key={item.id} className="hv-item-card">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                        <span className="hv-display" style={{ fontSize: 16, color: item.accentColor }}>
-                          {item.name}
-                        </span>
-                        <span className="hv-tag hv-tag--kinetic">
-                          {item.slot.toUpperCase()} • LV {curLv}/5
-                        </span>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        {[1, 2, 3, 4, 5].map((lv) => (
-                          <div
-                            key={lv}
-                            style={{
-                              flex: 1,
-                              height: 7,
-                              border: '2px solid #0B0A14',
-                              background: lv <= curLv ? '#FFE600' : '#121120',
-                            }}
-                          />
-                        ))}
-                      </div>
-
-                      {nextTier ? (
-                        <div style={{ fontSize: 12.5, color: '#DFDDF7', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                          <div style={{ color: '#00F5A0', fontWeight: 700 }}>
-                            Next (Lv {nextTier.level}):{' '}
-                            {Object.entries(nextTier.statDelta)
-                              .map(([k, v]) => formatStatDelta(k as GearStatKey, v as number))
-                              .join(', ')}
-                            {nextTier.cdReductionPct
-                              ? `, -${Math.round(nextTier.cdReductionPct * 100)}% CD`
-                              : ''}
-                          </div>
-                          {nextTier.perkText && (
-                            <div style={{ color: '#FFE600', fontSize: 11.5 }}>★ {nextTier.perkText}</div>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="hv-display" style={{ fontSize: 13, color: '#00F5A0' }}>
-                          ★ MAX MASTERY REACHED
-                        </div>
-                      )}
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                        <span className="hv-tabular" style={{ fontSize: 12.5, fontWeight: 800, color: '#FFE600' }}>
-                          {nextTier
-                            ? `◆ ${shardCost}${coreCost > 0 ? ` + ⬡ ${coreCost}` : ''}`
-                            : 'Complete'}
-                        </span>
-                        <button
-                          type="button"
-                          className="hv-btn hv-btn--sm hv-btn--gold"
-                          disabled={!canAfford}
-                          onClick={() => bridge.dispatch({ type: 'upgrade_gear', gearId: item.id })}
-                        >
-                          <span>{nextTier ? `FORGE LV ${nextTier.level}` : 'MAXED'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <div className="hv-display" style={{ fontSize: 18, color: '#00F0FF', marginBottom: 8 }}>
-                BLUEPRINT FABRICATOR
-              </div>
-              {unownedItems.length === 0 ? (
-                <div className="hv-panel-flat" style={{ padding: 12, color: '#00F5A0', fontWeight: 700 }}>
-                  All blueprints crafted! Your entire 8-piece Armory is ready for Ashwood Citadel.
-                </div>
-              ) : (
-                <div className="hv-hub-cards-grid">
-                  {unownedItems.map((item) => {
-                    const bpId = item.craftCost?.blueprintId ?? '';
-                    const hasBp = save.unlockedBlueprints.includes(bpId);
-                    const costShards = item.craftCost?.shards ?? 60;
-                    const costCores = item.craftCost?.bossCores ?? 0;
-                    const canCraft = hasBp && save.shards >= costShards && save.bossCores >= costCores;
-
-                    return (
-                      <div key={item.id} className="hv-item-card">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span className="hv-display" style={{ fontSize: 16, color: item.accentColor }}>
-                            {item.name}
-                          </span>
-                          <span className={`hv-tag ${hasBp ? 'hv-tag--spark' : 'hv-tag--void'}`}>
-                            {hasBp ? 'BLUEPRINT OWNED' : 'LOCKED BP'}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: 12, color: '#C8C6E8' }}>{item.description}</div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                          <span className="hv-tabular" style={{ fontSize: 12.5, fontWeight: 800, color: '#00F0FF' }}>
-                            ◆ {costShards}
-                            {costCores > 0 ? ` + ⬡ ${costCores}` : ''}
-                          </span>
-                          <button
-                            type="button"
-                            className="hv-btn hv-btn--sm hv-btn--cyan"
-                            disabled={!canCraft}
-                            onClick={() => bridge.dispatch({ type: 'craft_blueprint', gearId: item.id })}
-                          >
-                            <span>{hasBp ? 'CRAFT ITEM' : 'FIND BLUEPRINT'}</span>
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: EXPEDITION (Ashwood Citadel & FRANKENSTEIN Boss Preview) */}
-        {activeTab === 'expedition' && (
+        {/* TAB 2: RAID (Ashwood Citadel Map & FRANKENSTEIN Preview) */}
+        {activeTab === 'raid' && (
           <div className="hv-hub-two-col">
             <section className="hv-item-card hv-halftone-accent" style={{ gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
@@ -680,13 +674,12 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                     {LEVEL1_MAP.name}
                   </div>
                   <div style={{ fontSize: 12, color: '#00F5A0', fontWeight: 700 }}>
-                    {LEVEL1_MAP.subtitle} • {LEVEL1_MAP.width}×{LEVEL1_MAP.height}
+                    {LEVEL1_MAP.subtitle}
                   </div>
                 </div>
-                <span className="hv-tag hv-tag--spark">MEDIEVAL UNDEAD</span>
+                <span className="hv-tag hv-tag--spark">4.5–5 MIN</span>
               </div>
 
-              {/* Stylized Medieval Field, Castle, Cottages & Darkwood Tactical Map */}
               <svg
                 viewBox="0 0 260 210"
                 style={{
@@ -770,43 +763,25 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
               </svg>
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11.5 }}>
-                <span style={{ color: '#FFE600' }}>■ Stone Castle</span>
+                <span style={{ color: '#FFE600' }}>■ Castle</span>
                 <span style={{ color: '#FFB703' }}>■ Cottages</span>
-                <span style={{ color: '#2ECC71' }}>● Darkwood Oaks</span>
-                <span style={{ color: '#00F5A0' }}>● Citadel Rift</span>
+                <span style={{ color: '#2ECC71' }}>● Forest</span>
+                <span style={{ color: '#00F5A0' }}>● Center Rift</span>
                 <span style={{ color: '#FF1E6E' }}>● Runic Well</span>
-                <span style={{ color: '#00F0FF' }}>▬ Vault Barricades</span>
+                <span style={{ color: '#00F0FF' }}>▬ Vault Rails</span>
               </div>
 
-              <div style={{ fontSize: 12, color: '#DFDDF7', lineHeight: 1.4 }}>
-                <strong>Citadel Siege Stakes:</strong> Hold the Central Rift <strong>4.0s</strong> (
-                <strong>2:30–3:10</strong>) for <strong>100%</strong> shards, or confront{' '}
-                <strong>{BOSS_BAILIFF.name}</strong> at <strong>4:00</strong> for{' '}
-                <strong>2× Shards + Boss Core</strong>. Death Tether saves <strong>35% + 1 BP</strong>; gear stays safe.
-              </div>
-
-              <div className="hv-summary-box" style={{ gap: 5 }}>
-                <div className="hv-display" style={{ fontSize: 12, color: '#FFE600' }}>
-                  ARSENAL ({AUTO_WEAPONS.length} WEAPONS • {PASSIVES.length} PASSIVES)
-                </div>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  {TAG_PERKS.map((perk) => (
-                    <span
-                      key={perk.id}
-                      className={`hv-tag hv-tag--${perk.tag}`}
-                      title={perk.description}
-                    >
-                      {perk.name}
-                    </span>
-                  ))}
-                </div>
+              <div style={{ fontSize: 12.5, color: '#DFDDF7', lineHeight: 1.4 }}>
+                <strong>2:30 Portal:</strong> Hold 4s to bank <strong>100%</strong> shards.{' '}
+                <strong>4:00 Boss:</strong> Defeat for <strong>2× Shards + Boss Core</strong>.
+                Equipped gear is never lost.
               </div>
             </section>
 
             <section className="hv-item-card" style={{ gap: 10 }}>
               <div>
                 <div className="hv-display" style={{ fontSize: 12, color: '#FF1E6E' }}>
-                  CITADEL TITAN BOSS • 4:00
+                  DISTRICT BOSS • 4:00
                 </div>
                 <div className="hv-display" style={{ fontSize: 22, color: '#FFE600' }}>
                   {BOSS_BAILIFF.name}
@@ -820,22 +795,18 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                   <strong style={{ color: '#00F5A0' }}>Zombies, Vampires, Ghouls &amp; Plague</strong>
                 </div>
                 <div className="hv-kv-row">
-                  <span>Titan Vitality</span>
+                  <span>Boss Vitality</span>
                   <strong style={{ color: '#FF1E6E' }}>{BOSS_BAILIFF.maxHp.toLocaleString()} HP (2 Phases)</strong>
                 </div>
                 <div className="hv-kv-row">
-                  <span>Victory Bounty</span>
-                  <strong style={{ color: '#FFE600' }}>2× Satchel + {BOSS_BAILIFF.bossCoreReward} Core</strong>
-                </div>
-                <div className="hv-kv-row">
-                  <span>First-Kill Unlock</span>
-                  <strong style={{ color: '#A855F7' }}>Hex-Broker Class</strong>
+                  <span>Boss Reward</span>
+                  <strong style={{ color: '#FFE600' }}>2× Shards + {BOSS_BAILIFF.bossCoreReward} Core + Hex-Broker</strong>
                 </div>
               </div>
 
               <div className="hv-summary-box hv-tabular">
                 <div className="hv-display" style={{ fontSize: 12, color: '#00F0FF' }}>
-                  VAULT RECORD
+                  BEST RECORD
                 </div>
                 <div className="hv-kv-row">
                   <span>Raids / Extracted</span>
@@ -867,12 +838,12 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
           </div>
         )}
 
-        {/* TAB 4: DEEDS & SETTINGS */}
+        {/* TAB 3: SETTINGS & DEEDS */}
         {activeTab === 'settings' && (
           <div className="hv-hub-two-col">
             <section className="hv-item-card" style={{ gap: 8 }}>
               <div className="hv-display" style={{ fontSize: 18, color: '#FFE600' }}>
-                VAULT DEEDS ({save.deedsCompleted.length}/{DEEDS.length})
+                DEEDS ({save.deedsCompleted.length}/{DEEDS.length})
               </div>
               {DEEDS.map((deed) => {
                 const done = save.deedsCompleted.includes(deed.id);
@@ -910,7 +881,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
             <section className="hv-item-card" style={{ gap: 10 }}>
               <div className="hv-display" style={{ fontSize: 18, color: '#00F0FF' }}>
-                COMFORT, VISUAL &amp; AUDIO SETTINGS
+                VISUAL &amp; AUDIO SETTINGS
               </div>
 
               <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -964,10 +935,10 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
               {(
                 [
-                  ['reducedFlash', 'Reduced Flash / No Chromatic Split'],
+                  ['reducedFlash', 'Reduced Flash'],
                   ['screenShake', 'Screen Shake'],
-                  ['autoCastActives', 'Auto-Cast Actives (Chill / Mobile Assist)'],
-                  ['muted', 'Mute All Audio'],
+                  ['autoCastActives', 'Auto-Cast Skills'],
+                  ['muted', 'Mute Audio'],
                 ] as const
               ).map(([key, label]) => {
                 const active = save.settings[key];
