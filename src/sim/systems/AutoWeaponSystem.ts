@@ -52,7 +52,9 @@ export class AutoWeaponSystem {
    */
   updateAim(ctx: CombatContext, input: InputFrame): void {
     const player = ctx.player;
-    if (!player.autoAimLocked && input.hasManualAim) {
+    // Explicit one-frame touch drag-aim release ALWAYS honors its dragged direction even if autoAimLocked
+    const forceTouchAim = input.deviceType === 'touch' && input.hasManualAim;
+    if (forceTouchAim || (!player.autoAimLocked && input.hasManualAim)) {
       if (Math.hypot(input.aimDirX, input.aimDirY) > 0.1) {
         player.aimAngle = Math.atan2(input.aimDirY, input.aimDirX);
       } else {

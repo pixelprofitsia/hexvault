@@ -19,6 +19,9 @@ const dashColRes = createCircleCollisionResult();
 
 export class DashSystem {
   private dashBufferTimer = 0;
+  private bufferedHasDashAim = false;
+  private bufferedDashDirX = 0;
+  private bufferedDashDirY = 0;
   private grazedThisDash = false;
   /** Zero-GC set of enemy IDs zapped during the active dash pass. */
   private readonly dashedEnemyIds = new Int32Array(32);
@@ -26,6 +29,9 @@ export class DashSystem {
 
   reset(): void {
     this.dashBufferTimer = 0;
+    this.bufferedHasDashAim = false;
+    this.bufferedDashDirX = 0;
+    this.bufferedDashDirY = 0;
     this.grazedThisDash = false;
     this.dashedEnemyCount = 0;
   }
@@ -104,11 +110,26 @@ export class DashSystem {
       player.dashLockoutTimer = Math.max(0, player.dashLockoutTimer - dt);
     }
 
-    // 2. 120ms input buffer
+    // 2. 120ms input buffer (preserving directional touch drag-aim vector across buffered frames)
     if (input.dashPressed) {
       this.dashBufferTimer = DASH_INPUT_BUFFER_SEC;
+      if (input.hasDashAim) {
+        const aimLen = Math.hypot(input.dashDirX, input.dashDirY);
+        if (aimLen > 0.05) {
+          this.bufferedHasDashAim = true;
+          this.bufferedDashDirX = input.dashDirX / aimLen;
+          this.bufferedDashDirY = input.dashDirY / aimLen;
+        } else {
+          this.bufferedHasDashAim = false;
+        }
+      } else {
+        this.bufferedHasDashAim = false;
+      }
     } else if (this.dashBufferTimer > 0) {
       this.dashBufferTimer = Math.max(0, this.dashBufferTimer - dt);
+      if (this.dashBufferTimer <= 0) {
+        this.bufferedHasDashAim = false;
+      }
     }
 
     // 3. Initiate new Dash if buffered & ready
@@ -153,15 +174,28 @@ export class DashSystem {
     this.grazedThisDash = false;
     this.dashedEnemyCount = 0;
 
-    let dx = input.moveX;
-    let dy = input.moveY;
-    const len = Math.hypot(dx, dy);
-    if (len > 0.15) {
-      dx /= len;
-      dy /= len;
+    let dx: number;
+    let dy: number;
+
+    if (this.bufferedHasDashAim) {
+      dx = this.bufferedDashDirX;
+      dy = this.bufferedDashDirY;
+      this.bufferedHasDashAim = false;
+    } else if (input.hasDashAim && Math.hypot(input.dashDirX, input.dashDirY) > 0.05) {
+      const aimLen = Math.hypot(input.dashDirX, input.dashDirY);
+      dx = input.dashDirX / aimLen;
+      dy = input.dashDirY / aimLen;
     } else {
-      dx = Math.cos(player.facingAngle);
-      dy = Math.sin(player.facingAngle);
+      dx = input.moveX;
+      dy = input.moveY;
+      const len = Math.hypot(dx, dy);
+      if (len > 0.15) {
+        dx /= len;
+        dy /= len;
+      } else {
+        dx = Math.cos(player.facingAngle);
+        dy = Math.sin(player.facingAngle);
+      }
     }
 
     player.dashDirX = dx;

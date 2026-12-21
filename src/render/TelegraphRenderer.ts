@@ -1,3 +1,4 @@
+import type { TouchAimPreview } from '@input/types';
 import type { VisualSettings } from '@sim/meta/SaveSchema';
 import type { EnemyState, ISimWorld } from '@sim/types';
 import { Graphics } from 'pixi.js';
@@ -21,7 +22,14 @@ export class TelegraphRenderer {
   private readonly enemyLookup = new Map<number, EnemyState>();
   private clock = 0;
 
-  render(world: ISimWorld, dt: number, settings: VisualSettings): void {
+  render(
+    world: ISimWorld,
+    dt: number,
+    settings: VisualSettings,
+    heroX = world.player.x,
+    heroY = world.player.y,
+    touchAimPreview?: Readonly<TouchAimPreview>,
+  ): void {
     this.clock += dt;
     const g = this.groundLayer;
     const eOverlay = this.entityOverlayLayer;
@@ -50,6 +58,11 @@ export class TelegraphRenderer {
 
     // 5. Shielder 120-degree Frontal Energy Arcs & Buff Tethers
     this.drawShielderArcsAndTethers(world, eOverlay);
+
+    // 6. Crisp 60 FPS World-Space Touch Drag-Aim Preview (anchored to interpolated Hero)
+    if (touchAimPreview && touchAimPreview.active && touchAimPreview.slot) {
+      this.drawTouchAimPreview(world, eOverlay, heroX, heroY, touchAimPreview);
+    }
   }
 
   private drawInteractables(world: ISimWorld, g: Graphics, halftoneOn: boolean): void {
@@ -538,6 +551,238 @@ export class TelegraphRenderer {
           .fill({ color: COMIC_PALETTE.sniperLimeNum })
           .stroke({ width: 1.5, color: COMIC_PALETTE.inkNum });
       }
+    }
+  }
+
+  private drawTouchAimPreview(
+    world: ISimWorld,
+    g: Graphics,
+    hx: number,
+    hy: number,
+    preview: Readonly<TouchAimPreview>,
+  ): void {
+    const slot = preview.slot;
+    if (!slot) return;
+
+    const rawLen = Math.hypot(preview.dirX, preview.dirY);
+    const dx = rawLen > 0.001 ? preview.dirX / rawLen : Math.cos(world.player.aimAngle);
+    const dy = rawLen > 0.001 ? preview.dirY / rawLen : Math.sin(world.player.aimAngle);
+    const angle = Math.atan2(dy, dx);
+    const nx = -dy;
+    const ny = dx;
+    const cancelled = preview.cancelled;
+
+    const strokeAlpha = cancelled ? 0.55 : 0.94;
+    const fillAlpha = cancelled ? 0.14 : 0.2;
+    const inkAlpha = cancelled ? 0.5 : 0.88;
+    const stepShift = (Math.floor(this.clock * 14) % 4) * 7;
+
+    if (slot === 'dash') {
+      // Exact 185u Dash lane + landing ring
+      const dashLen = 185;
+      const col = cancelled ? COMIC_PALETTE.dangerNum : COMIC_PALETTE.cyanNum;
+      const lx = hx + dx * dashLen;
+      const ly = hy + dy * dashLen;
+
+      // Dashed comic trajectory segments
+      for (let d = 22 + (stepShift % 22); d < dashLen - 22; d += 26) {
+        const d1 = Math.min(dashLen - 22, d + 14);
+        g.moveTo(hx + dx * d, hy + dy * d)
+          .lineTo(hx + dx * d1, hy + dy * d1)
+          .stroke({ width: 7, color: COMIC_PALETTE.inkNum, alpha: inkAlpha, cap: 'round' });
+        g.moveTo(hx + dx * d, hy + dy * d)
+          .lineTo(hx + dx * d1, hy + dy * d1)
+          .stroke({ width: 3.6, color: col, alpha: strokeAlpha, cap: 'round' });
+      }
+
+      // Crisp landing ring at exact 185u destination
+      g.circle(lx, ly, 22)
+        .fill({ color: col, alpha: fillAlpha })
+        .stroke({ width: 5, color: COMIC_PALETTE.inkNum, alpha: inkAlpha });
+      g.circle(lx, ly, 22).stroke({ width: 2.6, color: col, alpha: strokeAlpha });
+      g.circle(lx, ly, 4.5).fill({
+        color: cancelled ? COMIC_PALETTE.dangerNum : COMIC_PALETTE.paperWhiteNum,
+        alpha: strokeAlpha,
+      });
+    } else if (slot === 'weapon') {
+      const col = cancelled ? COMIC_PALETTE.dangerNum : COMIC_PALETTE.goldNum;
+      const weaponId = world.player.equippedGear.weapon;
+
+      if (weaponId === 'ricochet_repeater') {
+        // Piercing 5-shot fan spread lines
+        const fanLen = 300;
+        const spreadCount = 5;
+        const totalSpread = (52 * Math.PI) / 180;
+        for (let i = 0; i < spreadCount; i++) {
+          const frac = i / (spreadCount - 1) - 0.5;
+          const a = angle + frac * totalSpread;
+          const cos = Math.cos(a);
+          const sin = Math.sin(a);
+          const sx = hx + cos * 24;
+          const sy = hy + sin * 24;
+          const ex = hx + cos * fanLen;
+          const ey = hy + sin * fanLen;
+          g.moveTo(sx, sy)
+            .lineTo(ex, ey)
+            .stroke({ width: 5.2, color: COMIC_PALETTE.inkNum, alpha: inkAlpha * 0.85, cap: 'round' });
+          g.moveTo(sx, sy)
+            .lineTo(ex, ey)
+            .stroke({
+              width: i === 2 ? 3.2 : 2.2,
+              color: col,
+              alpha: strokeAlpha * (i === 2 ? 1 : 0.82),
+              cap: 'round',
+            });
+          // Tip diamond dot
+          g.circle(ex, ey, 3.5).fill({ color: col, alpha: strokeAlpha });
+        }
+      } else {
+        // Arc Cleaver directional 110-degree cleave cone (240u)
+        const coneR = 240;
+        const halfArc = (110 * Math.PI) / 180 / 2;
+        const a0 = angle - halfArc;
+        const a1 = angle + halfArc;
+
+        g.moveTo(hx, hy)
+          .lineTo(hx + Math.cos(a0) * coneR, hy + Math.sin(a0) * coneR)
+          .arc(hx, hy, coneR, a0, a1)
+          .closePath()
+          .fill({ color: col, alpha: fillAlpha })
+          .stroke({ width: 5, color: COMIC_PALETTE.inkNum, alpha: inkAlpha });
+
+        g.moveTo(hx, hy)
+          .lineTo(hx + Math.cos(a0) * coneR, hy + Math.sin(a0) * coneR)
+          .arc(hx, hy, coneR, a0, a1)
+          .closePath()
+          .stroke({ width: 2.6, color: col, alpha: strokeAlpha });
+
+        // Crisp center aim spine
+        g.moveTo(hx + dx * 26, hy + dy * 26)
+          .lineTo(hx + dx * (coneR - 10), hy + dy * (coneR - 10))
+          .stroke({
+            width: 2.2,
+            color: cancelled ? COMIC_PALETTE.dangerNum : COMIC_PALETTE.paperWhiteNum,
+            alpha: strokeAlpha * 0.78,
+            cap: 'round',
+          });
+      }
+    } else if (slot === 'offhand') {
+      const offhandId = world.player.equippedGear.offhand;
+      if (offhandId === 'vortex_lantern') {
+        // Projected Gravity Well 220u along aim vector
+        const col = cancelled ? COMIC_PALETTE.dangerNum : COMIC_PALETTE.violetNum;
+        const dist = 220;
+        const wellR = 128;
+        const wx = hx + dx * dist;
+        const wy = hy + dy * dist;
+
+        // Dashed tether from hero to projected well center
+        for (let d = 26; d < dist - wellR * 0.2; d += 22) {
+          const d1 = Math.min(dist, d + 11);
+          g.moveTo(hx + dx * d, hy + dy * d)
+            .lineTo(hx + dx * d1, hy + dy * d1)
+            .stroke({ width: 4.5, color: COMIC_PALETTE.inkNum, alpha: inkAlpha, cap: 'round' });
+          g.moveTo(hx + dx * d, hy + dy * d)
+            .lineTo(hx + dx * d1, hy + dy * d1)
+            .stroke({ width: 2.4, color: col, alpha: strokeAlpha, cap: 'round' });
+        }
+
+        g.circle(wx, wy, wellR)
+          .fill({ color: col, alpha: fillAlpha })
+          .stroke({ width: 5, color: COMIC_PALETTE.inkNum, alpha: inkAlpha });
+        g.circle(wx, wy, wellR).stroke({ width: 2.8, color: col, alpha: strokeAlpha });
+        // Inner swirling pull indicator
+        const innerR = wellR * (0.55 - ((this.clock * 0.7) % 0.35));
+        g.circle(wx, wy, Math.max(14, innerR)).stroke({
+          width: 2,
+          color: cancelled ? COMIC_PALETTE.dangerNum : COMIC_PALETTE.paperWhiteNum,
+          alpha: strokeAlpha * 0.75,
+        });
+      } else {
+        // Aegis Grimoire 170u Projectile-Erase Nova ring centered on hero
+        const col = cancelled ? COMIC_PALETTE.dangerNum : COMIC_PALETTE.cyanNum;
+        const novaR = 170;
+        g.circle(hx, hy, novaR)
+          .fill({ color: col, alpha: fillAlpha * 0.85 })
+          .stroke({ width: 5, color: COMIC_PALETTE.inkNum, alpha: inkAlpha });
+        g.circle(hx, hy, novaR).stroke({ width: 2.8, color: col, alpha: strokeAlpha });
+        // 8 radial comic nova ticks
+        for (let t = 0; t < 8; t++) {
+          const a = angle + (t * Math.PI) / 4;
+          g.moveTo(hx + Math.cos(a) * (novaR - 14), hy + Math.sin(a) * (novaR - 14))
+            .lineTo(hx + Math.cos(a) * novaR, hy + Math.sin(a) * novaR)
+            .stroke({ width: 2.6, color: COMIC_PALETTE.paperWhiteNum, alpha: strokeAlpha * 0.85 });
+        }
+      }
+    } else if (slot === 'mount') {
+      // Solar Gold (or Emerald for Gale Manta) thick 240u chevron charge arrow with speed-ticks
+      const isManta = world.player.mountId === 'gale_manta';
+      const col = cancelled
+        ? COMIC_PALETTE.dangerNum
+        : isManta
+          ? COMIC_PALETTE.emeraldNum
+          : COMIC_PALETTE.goldNum;
+      const len = 240;
+      const halfW = 24;
+      const shaftEnd = len - 36;
+
+      const poly = [
+        hx + dx * 20 + nx * halfW,
+        hy + dy * 20 + ny * halfW,
+        hx + dx * shaftEnd + nx * halfW,
+        hy + dy * shaftEnd + ny * halfW,
+        hx + dx * shaftEnd + nx * (halfW + 14),
+        hy + dy * shaftEnd + ny * (halfW + 14),
+        hx + dx * len,
+        hy + dy * len,
+        hx + dx * shaftEnd - nx * (halfW + 14),
+        hy + dy * shaftEnd - ny * (halfW + 14),
+        hx + dx * shaftEnd - nx * halfW,
+        hy + dy * shaftEnd - ny * halfW,
+        hx + dx * 20 - nx * halfW,
+        hy + dy * 20 - ny * halfW,
+      ];
+
+      g.poly(poly, true)
+        .fill({ color: col, alpha: fillAlpha })
+        .stroke({ width: 5, color: COMIC_PALETTE.inkNum, alpha: inkAlpha, join: 'round' });
+      g.poly(poly, true).stroke({ width: 2.6, color: col, alpha: strokeAlpha, join: 'round' });
+
+      // Animated marching comic speed chevrons inside arrow shaft
+      for (let d = 44 + stepShift; d < shaftEnd - 12; d += 38) {
+        const cx = hx + dx * d;
+        const cy = hy + dy * d;
+        g.moveTo(cx + nx * 15, cy + ny * 15)
+          .lineTo(cx + dx * 13, cy + dy * 13)
+          .lineTo(cx - nx * 15, cy - ny * 15)
+          .stroke({
+            width: 2.6,
+            color: cancelled ? COMIC_PALETTE.dangerNum : COMIC_PALETTE.paperWhiteNum,
+            alpha: strokeAlpha * 0.85,
+            cap: 'round',
+            join: 'round',
+          });
+      }
+    }
+
+    // Immediate 1-frame cancellation visual: dashed crimson ring + crisp X centered on Hero
+    if (cancelled) {
+      const r = 40;
+      g.circle(hx, hy, r)
+        .fill({ color: COMIC_PALETTE.dangerNum, alpha: 0.14 })
+        .stroke({ width: 4, color: COMIC_PALETTE.inkNum, alpha: 0.72 });
+      g.circle(hx, hy, r).stroke({ width: 2.2, color: COMIC_PALETTE.dangerNum, alpha: 0.75 });
+      const xSize = 15;
+      g.moveTo(hx - xSize, hy - xSize)
+        .lineTo(hx + xSize, hy + xSize)
+        .moveTo(hx + xSize, hy - xSize)
+        .lineTo(hx - xSize, hy + xSize)
+        .stroke({ width: 6, color: COMIC_PALETTE.inkNum, alpha: 0.85, cap: 'round' });
+      g.moveTo(hx - xSize, hy - xSize)
+        .lineTo(hx + xSize, hy + xSize)
+        .moveTo(hx + xSize, hy - xSize)
+        .lineTo(hx - xSize, hy + xSize)
+        .stroke({ width: 3.2, color: COMIC_PALETTE.dangerNum, alpha: 0.9, cap: 'round' });
     }
   }
 

@@ -83,7 +83,6 @@ const ComicPaperDoll: React.FC<{
         role="img"
         aria-label={`${cls.name} Paper Doll Preview`}
       >
-        {/* Background comic halftone burst */}
         <polygon
           points="140,12 162,48 214,26 196,74 256,88 206,120 248,166 192,164 188,214 140,186 92,214 88,164 32,166 74,120 24,88 84,74 66,26 118,48"
           fill={cls.accentColor}
@@ -92,10 +91,8 @@ const ComicPaperDoll: React.FC<{
           strokeWidth="2.5"
         />
 
-        {/* Ground Shadow */}
         <ellipse cx="140" cy="224" rx="84" ry="15" fill="#07060F" fillOpacity="0.72" />
 
-        {/* MOUNT SILHOUETTE behind / beneath hero */}
         {isManta ? (
           <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
             <path
@@ -109,7 +106,6 @@ const ComicPaperDoll: React.FC<{
           </g>
         ) : (
           <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
-            {/* Volt Strider Kinetic Hover-Hound Chassis */}
             <path
               d="M52 204 L76 174 L204 174 L228 204 L196 214 L84 214 Z"
               fill={mount.accentColor}
@@ -120,7 +116,6 @@ const ComicPaperDoll: React.FC<{
           </g>
         )}
 
-        {/* FLOWING ANIMATED CAPE (Verlet-style flutter via CSS) */}
         <g className="hv-cape-flutter">
           <path
             d="M118 96 Q70 116 44 178 Q86 186 116 168 L138 150 Z"
@@ -138,7 +133,6 @@ const ComicPaperDoll: React.FC<{
           />
         </g>
 
-        {/* HERO LEGS */}
         <g stroke="#0B0A14" strokeWidth="4" strokeLinejoin="round">
           <polygon points="122,154 136,154 128,204 112,204" fill="#24233D" />
           <polygon points="144,154 158,154 168,204 152,204" fill="#24233D" />
@@ -146,11 +140,9 @@ const ComicPaperDoll: React.FC<{
           <rect x="148" y="198" width="24" height="10" rx="3" fill={cls.accentColor} />
         </g>
 
-        {/* HERO TORSO & CLASS SILHOUETTE */}
         <g stroke="#0B0A14" strokeWidth="4" strokeLinejoin="round">
           <polygon points="114,96 166,96 158,158 122,158" fill="#1B1A2E" />
           <polygon points="124,104 156,104 148,144 132,144" fill={cls.accentColor} />
-          {/* Distinct Class Pauldrons & Headgear */}
           {classId === 'arc_smith' ? (
             <>
               <polygon points="98,94 122,86 120,114 102,114" fill="#FFE600" />
@@ -164,13 +156,11 @@ const ComicPaperDoll: React.FC<{
             <>
               <polygon points="104,96 124,84 126,112" fill="#A855F7" />
               <polygon points="176,96 156,84 154,112" fill="#A855F7" />
-              {/* Sleek high-collar masked hood */}
               <polygon points="118,88 140,44 162,88" fill="#24233D" />
               <polygon points="126,72 154,72 140,82" fill="#FFE600" />
             </>
           ) : (
             <>
-              {/* Vanguard Kinetic Duelist */}
               <polygon points="102,96 124,90 120,112" fill="#00F0FF" />
               <polygon points="178,96 156,90 160,112" fill="#00F0FF" />
               <circle cx="140" cy="70" r="20" fill="#24233D" />
@@ -180,7 +170,6 @@ const ComicPaperDoll: React.FC<{
           )}
         </g>
 
-        {/* EQUIPPED WEAPON (Hero Right Hand) */}
         {isRepeater ? (
           <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
             <rect x="168" y="114" width="54" height="16" rx="4" fill={weapon.accentColor} />
@@ -189,16 +178,22 @@ const ComicPaperDoll: React.FC<{
           </g>
         ) : (
           <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
-            {/* Arc Cleaver glowing comic crescent blade */}
             <path
               d="M174 134 Q212 68 242 84 Q224 128 184 148 Z"
               fill={weapon.accentColor}
             />
-            <rect x="164" y="132" width="18" height="9" rx="2" fill="#F8F7FF" transform="rotate(-28 173 136)" />
+            <rect
+              x="164"
+              y="132"
+              width="18"
+              height="9"
+              rx="2"
+              fill="#F8F7FF"
+              transform="rotate(-28 173 136)"
+            />
           </g>
         )}
 
-        {/* EQUIPPED OFFHAND (Floating Hero Left Side) */}
         {isLantern ? (
           <g stroke="#0B0A14" strokeWidth="3">
             <polygon points="78,108 98,108 104,134 72,134" fill={offhand.accentColor} />
@@ -207,7 +202,6 @@ const ComicPaperDoll: React.FC<{
           </g>
         ) : (
           <g stroke="#0B0A14" strokeWidth="3" strokeLinejoin="round">
-            {/* Aegis Grimoire orbiting comic spellbook */}
             <rect
               x="68"
               y="102"
@@ -264,18 +258,18 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <div>
-            <div className="hv-display" style={{ fontSize: 18, color: item.accentColor }}>
+            <div className="hv-display" style={{ fontSize: 17, color: item.accentColor }}>
               {item.name}
               {owned && (
-                <span style={{ fontSize: 13, color: '#FFE600', marginLeft: 8 }}>
+                <span style={{ fontSize: 12, color: '#FFE600', marginLeft: 8 }}>
                   LV {owned.level}/5
                 </span>
               )}
             </div>
-            <div style={{ fontSize: 12.5, color: '#C8C6E8' }}>{item.tagline}</div>
+            <div style={{ fontSize: 12, color: '#C8C6E8' }}>{item.tagline}</div>
           </div>
 
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
             {item.tags.map((t) => (
               <span key={t} className={`hv-tag hv-tag--${t}`}>
                 {formatTag(t)}
@@ -284,11 +278,10 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
           </div>
         </div>
 
-        {/* Clean 2-Second Comprehension Split: [AUTO / PASSIVE] vs [ACTIVE SPELL / DASH HOOK] */}
         <div className="hv-item-split">
           <div>
-            <div className="hv-display" style={{ fontSize: 11, color: '#00F5A0', marginBottom: 4 }}>
-              AUTO / PASSIVE STATS
+            <div className="hv-display" style={{ fontSize: 11, color: '#00F5A0', marginBottom: 3 }}>
+              AUTO / PASSIVE
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {Object.entries(item.baseStats).map(([k, v]) => (
@@ -297,9 +290,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                 </span>
               ))}
               {item.autoWeaponId && (
-                <span style={{ color: '#FFE600', fontSize: 11.5 }}>
-                  Occupies In-Run Auto-Weapon Slot #1
-                </span>
+                <span style={{ color: '#FFE600', fontSize: 11 }}>Auto-Weapon Slot #1</span>
               )}
             </div>
           </div>
@@ -307,16 +298,16 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
           <div>
             {item.activeSpell ? (
               <>
-                <div className="hv-display" style={{ fontSize: 11, color: '#00F0FF', marginBottom: 4 }}>
-                  ACTIVE SPELL • {item.activeSpell.cooldownSec}s CD
+                <div className="hv-display" style={{ fontSize: 11, color: '#00F0FF', marginBottom: 3 }}>
+                  ACTIVE • {item.activeSpell.cooldownSec}s CD
                 </div>
                 <strong style={{ color: '#FFE600' }}>{item.activeSpell.name}: </strong>
                 <span style={{ color: '#D8D6F2' }}>{item.activeSpell.description}</span>
               </>
             ) : item.dashHook ? (
               <>
-                <div className="hv-display" style={{ fontSize: 11, color: '#FF4D3D', marginBottom: 4 }}>
-                  CAPE DASH HOOK (NO EXTRA BUTTON)
+                <div className="hv-display" style={{ fontSize: 11, color: '#FF4D3D', marginBottom: 3 }}>
+                  CAPE DASH HOOK
                 </div>
                 <strong style={{ color: '#FFE600' }}>{item.dashHook.name}: </strong>
                 <span style={{ color: '#D8D6F2' }}>{item.dashHook.description}</span>
@@ -326,14 +317,14 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 12, color: '#A5A3C8' }}>
+          <span style={{ fontSize: 11.5, color: '#A5A3C8' }}>
             {owned
               ? owned.level >= 5
                 ? 'MAX FORGE MASTERY'
                 : 'Upgradeable in Forge (Lv 1→5)'
               : hasBlueprint
-                ? `Blueprint ready — Craft for ${item.craftCost?.shards ?? 60} Shards`
-                : 'Blueprint drops from Elites, Shrines, or Deeds'}
+                ? `Ready to craft (${item.craftCost?.shards ?? 60} Shards)`
+                : 'Drops from Elites, Shrines, or Deeds'}
           </span>
 
           {owned ? (
@@ -361,7 +352,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
   return (
     <div className="hv-hub" data-ui-interactive="true" aria-label="HEXVAULT Safehouse Hub">
-      {/* TOP BAR */}
+      {/* SINGLE-ROW TOP BAR */}
       <header className="hv-hub-topbar">
         <div className="hv-hub-brand">
           <div className="hv-logo">
@@ -372,19 +363,22 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
           <nav className="hv-hub-tabs" aria-label="Hub Navigation">
             {(
               [
-                ['loadout', 'LOADOUT'],
-                ['forge', 'FORGE'],
-                ['expedition', 'EXPEDITION'],
-                ['settings', 'DEEDS & SETTINGS'],
+                ['loadout', 'LOADOUT', 'LOADOUT'],
+                ['forge', 'FORGE', 'FORGE'],
+                ['expedition', 'EXPEDITION', 'RAID'],
+                ['settings', 'DEEDS & SETTINGS', 'DEEDS'],
               ] as const
-            ).map(([id, label]) => (
+            ).map(([id, fullLabel, shortLabel]) => (
               <button
                 key={id}
                 type="button"
                 className={`hv-btn hv-hub-tab ${activeTab === id ? 'hv-hub-tab--active' : ''}`}
                 onClick={() => setActiveTab(id)}
               >
-                <span>{label}</span>
+                <span>
+                  <span className="hv-label-full">{fullLabel}</span>
+                  <span className="hv-label-short">{shortLabel}</span>
+                </span>
               </button>
             ))}
           </nav>
@@ -393,12 +387,14 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
         <div className="hv-currencies hv-tabular">
           <div className="hv-currency-pill" title="Banked Alloy Shards">
             <span className="hv-unskew" style={{ color: '#FFE600' }}>
-              ◆ {save.shards} SHARDS
+              ◆ {save.shards}
+              <span className="hv-label-full"> SHARDS</span>
             </span>
           </div>
           <div className="hv-currency-pill" title="Banked Boss Cores">
             <span className="hv-unskew" style={{ color: '#FF1E6E' }}>
-              ⬡ {save.bossCores} CORES
+              ⬡ {save.bossCores}
+              <span className="hv-label-full"> CORES</span>
             </span>
           </div>
           <button
@@ -406,7 +402,10 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
             className="hv-btn hv-btn--gold"
             onClick={() => bridge.dispatch({ type: 'deploy_run' })}
           >
-            <span>LAUNCH RAID →</span>
+            <span>
+              <span className="hv-label-full">LAUNCH RAID →</span>
+              <span className="hv-label-short">LAUNCH →</span>
+            </span>
           </button>
         </div>
       </header>
@@ -419,20 +418,20 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
             {/* LEFT: PAPER-DOLL STAGE + 4 SLOT FRAMES */}
             <section className="hv-paperdoll-stage hv-halftone-accent">
               <div style={{ position: 'relative', zIndex: 2 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                   <div>
-                    <div className="hv-display" style={{ fontSize: 22, color: selectedClass.accentColor }}>
+                    <div className="hv-display" style={{ fontSize: 18, color: selectedClass.accentColor }}>
                       {selectedClass.name}
                     </div>
-                    <div style={{ fontSize: 12, color: '#C8C6E8', fontWeight: 700 }}>
-                      {selectedClass.title} • {selectedClass.autoWeaponSlots} Auto-Slots • {selectedClass.baseHp} HP
+                    <div style={{ fontSize: 11.5, color: '#C8C6E8', fontWeight: 700 }}>
+                      {selectedClass.autoWeaponSlots} Auto-Slots • {selectedClass.baseHp} HP
                     </div>
                   </div>
                   <span className="hv-tag hv-tag--kinetic">{selectedClass.passiveRule.name}</span>
                 </div>
 
                 {/* Class Switcher */}
-                <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
                   {CLASSES.map((cls) => {
                     const unlocked = save.unlockedClasses.includes(cls.id);
                     const active = save.selectedClassId === cls.id;
@@ -461,8 +460,9 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                 bounceKey={dollBounceKey}
               />
 
-              <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div
+                  className="hv-doll-passive-box"
                   style={{
                     background: 'rgba(11,10,20,0.72)',
                     border: '2px solid #0B0A14',
@@ -491,13 +491,13 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                       >
                         <span
                           className="hv-display"
-                          style={{ fontSize: 11, color: isSelected ? '#FFE600' : '#9B99BF' }}
+                          style={{ fontSize: 10.5, color: isSelected ? '#FFE600' : '#9B99BF' }}
                         >
                           {label} • LV {lvl}
                         </span>
                         <span
                           className="hv-display"
-                          style={{ fontSize: 14, color: def.accentColor }}
+                          style={{ fontSize: 13, color: def.accentColor, lineHeight: 1.1 }}
                         >
                           {def.name}
                         </span>
@@ -509,12 +509,12 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
             </section>
 
             {/* RIGHT: SLOT INVENTORY & DEPLOY */}
-            <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <div className="hv-display" style={{ fontSize: 20, color: '#FFE600' }}>
+            <section className="hv-loadout-stash">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                <div className="hv-display" style={{ fontSize: 18, color: '#FFE600' }}>
                   {selectedSlot.toUpperCase()} STASH
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                   {SLOTS.map(({ slot, label }) => (
                     <button
                       key={slot}
@@ -528,12 +528,12 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                 {slotItems.map(renderGearCard)}
               </div>
 
               <div
-                className="hv-panel-flat"
+                className="hv-panel-flat hv-loadout-deploy-footer"
                 style={{
                   marginTop: 'auto',
                   padding: '12px 16px',
@@ -549,7 +549,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                     NEXT RAID: {LEVEL1_MAP.name}
                   </div>
                   <div style={{ fontSize: 12.5, color: '#C8C6E8' }}>
-                    Controls: WASD Move • Space/LB Dash • Q/LMB Weapon • E/RMB Offhand • R/RB Mount
+                    Controls: WASD / Left Thumb Move • Space/LB/Tap Dash • Q/E/R or Drag-to-Aim Actives
                   </div>
                 </div>
                 <button
@@ -566,18 +566,12 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
         {/* TAB 2: FORGE (Lv 1→5 Upgrades + Blueprint Crafting) */}
         {activeTab === 'forge' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
-              <div className="hv-display" style={{ fontSize: 20, color: '#FFE600', marginBottom: 10 }}>
+              <div className="hv-display" style={{ fontSize: 18, color: '#FFE600', marginBottom: 8 }}>
                 GEAR FORGE • UPGRADE OWNED ITEMS (LV 1 → 5)
               </div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
-                  gap: 12,
-                }}
-              >
+              <div className="hv-hub-cards-grid">
                 {ownedItems.map((item) => {
                   const curLv = save.ownedGear[item.id]?.level ?? 1;
                   const nextTier = item.upgradeTiers.find((t) => t.level === curLv + 1);
@@ -588,8 +582,8 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
                   return (
                     <div key={item.id} className="hv-item-card">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span className="hv-display" style={{ fontSize: 17, color: item.accentColor }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <span className="hv-display" style={{ fontSize: 16, color: item.accentColor }}>
                           {item.name}
                         </span>
                         <span className="hv-tag hv-tag--kinetic">
@@ -603,7 +597,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                             key={lv}
                             style={{
                               flex: 1,
-                              height: 8,
+                              height: 7,
                               border: '2px solid #0B0A14',
                               background: lv <= curLv ? '#FFE600' : '#121120',
                             }}
@@ -612,18 +606,18 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                       </div>
 
                       {nextTier ? (
-                        <div style={{ fontSize: 13, color: '#DFDDF7', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div style={{ fontSize: 12.5, color: '#DFDDF7', display: 'flex', flexDirection: 'column', gap: 3 }}>
                           <div style={{ color: '#00F5A0', fontWeight: 700 }}>
                             Next (Lv {nextTier.level}):{' '}
                             {Object.entries(nextTier.statDelta)
                               .map(([k, v]) => formatStatDelta(k as GearStatKey, v as number))
                               .join(', ')}
                             {nextTier.cdReductionPct
-                              ? `, -${Math.round(nextTier.cdReductionPct * 100)}% Active CD`
+                              ? `, -${Math.round(nextTier.cdReductionPct * 100)}% CD`
                               : ''}
                           </div>
                           {nextTier.perkText && (
-                            <div style={{ color: '#FFE600', fontSize: 12 }}>★ {nextTier.perkText}</div>
+                            <div style={{ color: '#FFE600', fontSize: 11.5 }}>★ {nextTier.perkText}</div>
                           )}
                         </div>
                       ) : (
@@ -633,9 +627,9 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                       )}
 
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                        <span className="hv-tabular" style={{ fontSize: 13, fontWeight: 800, color: '#FFE600' }}>
+                        <span className="hv-tabular" style={{ fontSize: 12.5, fontWeight: 800, color: '#FFE600' }}>
                           {nextTier
-                            ? `Cost: ◆ ${shardCost}${coreCost > 0 ? ` + ⬡ ${coreCost} Core` : ''}`
+                            ? `◆ ${shardCost}${coreCost > 0 ? ` + ⬡ ${coreCost}` : ''}`
                             : 'Complete'}
                         </span>
                         <button
@@ -654,21 +648,15 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
             </div>
 
             <div>
-              <div className="hv-display" style={{ fontSize: 20, color: '#00F0FF', marginBottom: 10 }}>
+              <div className="hv-display" style={{ fontSize: 18, color: '#00F0FF', marginBottom: 8 }}>
                 BLUEPRINT FABRICATOR
               </div>
               {unownedItems.length === 0 ? (
-                <div className="hv-panel-flat" style={{ padding: 14, color: '#00F5A0', fontWeight: 700 }}>
+                <div className="hv-panel-flat" style={{ padding: 12, color: '#00F5A0', fontWeight: 700 }}>
                   All M1 blueprints crafted! Your entire 8-piece Vault arsenal is ready.
                 </div>
               ) : (
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
-                    gap: 12,
-                  }}
-                >
+                <div className="hv-hub-cards-grid">
                   {unownedItems.map((item) => {
                     const bpId = item.craftCost?.blueprintId ?? '';
                     const hasBp = save.unlockedBlueprints.includes(bpId);
@@ -679,17 +667,17 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                     return (
                       <div key={item.id} className="hv-item-card">
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span className="hv-display" style={{ fontSize: 17, color: item.accentColor }}>
+                          <span className="hv-display" style={{ fontSize: 16, color: item.accentColor }}>
                             {item.name}
                           </span>
                           <span className={`hv-tag ${hasBp ? 'hv-tag--spark' : 'hv-tag--void'}`}>
                             {hasBp ? 'BLUEPRINT OWNED' : 'LOCKED BP'}
                           </span>
                         </div>
-                        <div style={{ fontSize: 12.5, color: '#C8C6E8' }}>{item.description}</div>
+                        <div style={{ fontSize: 12, color: '#C8C6E8' }}>{item.description}</div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                          <span className="hv-tabular" style={{ fontSize: 13, fontWeight: 800, color: '#00F0FF' }}>
-                            Cost: ◆ {costShards}
+                          <span className="hv-tabular" style={{ fontSize: 12.5, fontWeight: 800, color: '#00F0FF' }}>
+                            ◆ {costShards}
                             {costCores > 0 ? ` + ⬡ ${costCores}` : ''}
                           </span>
                           <button
@@ -712,26 +700,25 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
         {/* TAB 3: EXPEDITION (Level 1 District & Boss Preview) */}
         {activeTab === 'expedition' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
-            <section className="hv-item-card hv-halftone-accent" style={{ gap: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="hv-hub-two-col">
+            <section className="hv-item-card hv-halftone-accent" style={{ gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                 <div>
-                  <div className="hv-display" style={{ fontSize: 24, color: '#FFE600' }}>
+                  <div className="hv-display" style={{ fontSize: 20, color: '#FFE600' }}>
                     {LEVEL1_MAP.name}
                   </div>
-                  <div style={{ fontSize: 13, color: '#00F0FF', fontWeight: 700 }}>
+                  <div style={{ fontSize: 12, color: '#00F0FF', fontWeight: 700 }}>
                     {LEVEL1_MAP.subtitle} • {LEVEL1_MAP.width}×{LEVEL1_MAP.height}
                   </div>
                 </div>
-                <span className="hv-tag hv-tag--spark">4.5–5 MIN SLICE</span>
+                <span className="hv-tag hv-tag--spark">4.5–5 MIN</span>
               </div>
 
-              {/* Stylized SVG Tactical Map Preview */}
               <svg
                 viewBox="0 0 260 210"
                 style={{
                   width: '100%',
-                  maxHeight: 200,
+                  maxHeight: 165,
                   background: '#121120',
                   border: '3px solid #0B0A14',
                 }}
@@ -792,25 +779,24 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                 ))}
               </svg>
 
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12 }}>
-                <span style={{ color: '#00F5A0' }}>● Central Extraction Rift</span>
-                <span style={{ color: '#FF1E6E' }}>● NW Risk Shrine (Elite)</span>
-                <span style={{ color: '#FFE600' }}>● 6 Explosive Pylons</span>
-                <span style={{ color: '#00F0FF' }}>▬ Dash-Vault Rails</span>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11.5 }}>
+                <span style={{ color: '#00F5A0' }}>● Central Rift</span>
+                <span style={{ color: '#FF1E6E' }}>● NW Shrine</span>
+                <span style={{ color: '#FFE600' }}>● 6 Pylons</span>
+                <span style={{ color: '#00F0FF' }}>▬ Vault Rails</span>
               </div>
 
-              <div style={{ fontSize: 13, color: '#DFDDF7', lineHeight: 1.45 }}>
-                <strong>Extraction Stakes:</strong> Hold the Central Rift for <strong>4.0s</strong> during
-                the <strong>2:30–3:10</strong> Early Window to bank <strong>100%</strong> shards, or
-                stay to defeat the Boss at <strong>4:00</strong> for <strong>2× Shards + Boss Core</strong>.
-                Emergency Tether saves <strong>35% shards + 1 blueprint</strong> on defeat; gear is never lost.
+              <div style={{ fontSize: 12, color: '#DFDDF7', lineHeight: 1.4 }}>
+                <strong>Stakes:</strong> Hold Rift <strong>4.0s</strong> (<strong>2:30–3:10</strong>) for{' '}
+                <strong>100%</strong> shards, or slay the Boss at <strong>4:00</strong> for{' '}
+                <strong>2× Shards + Boss Core</strong>. Death Tether saves <strong>35% + 1 BP</strong>; gear stays safe.
               </div>
 
-              <div className="hv-summary-box" style={{ gap: 6 }}>
-                <div className="hv-display" style={{ fontSize: 13, color: '#FFE600' }}>
-                  IN-RUN ARSENAL ({AUTO_WEAPONS.length} WEAPONS • {PASSIVES.length} PASSIVES • 2-PC TAGS)
+              <div className="hv-summary-box" style={{ gap: 5 }}>
+                <div className="hv-display" style={{ fontSize: 12, color: '#FFE600' }}>
+                  ARSENAL ({AUTO_WEAPONS.length} WEAPONS • {PASSIVES.length} PASSIVES)
                 </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                   {TAG_PERKS.map((perk) => (
                     <span
                       key={perk.id}
@@ -821,21 +807,18 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                     </span>
                   ))}
                 </div>
-                <div style={{ fontSize: 12, color: '#B8B6DA' }}>
-                  Weapons: {AUTO_WEAPONS.map((w) => w.name).join(' • ')}
-                </div>
               </div>
             </section>
 
-            <section className="hv-item-card" style={{ gap: 12 }}>
+            <section className="hv-item-card" style={{ gap: 10 }}>
               <div>
-                <div className="hv-display" style={{ fontSize: 13, color: '#FF1E6E' }}>
+                <div className="hv-display" style={{ fontSize: 12, color: '#FF1E6E' }}>
                   DISTRICT FINAL BOSS • 4:00
                 </div>
-                <div className="hv-display" style={{ fontSize: 24, color: '#FFE600' }}>
+                <div className="hv-display" style={{ fontSize: 22, color: '#FFE600' }}>
                   {BOSS_BAILIFF.name}
                 </div>
-                <div style={{ fontSize: 13, color: '#C8C6E8' }}>{BOSS_BAILIFF.subtitle}</div>
+                <div style={{ fontSize: 12.5, color: '#C8C6E8' }}>{BOSS_BAILIFF.subtitle}</div>
               </div>
 
               <div className="hv-summary-box">
@@ -844,12 +827,8 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                   <strong style={{ color: '#FF1E6E' }}>{BOSS_BAILIFF.maxHp.toLocaleString()} HP (2 Phases)</strong>
                 </div>
                 <div className="hv-kv-row">
-                  <span>Containment Arena</span>
-                  <strong>{BOSS_BAILIFF.containmentRadius}u Soft Rift Ring</strong>
-                </div>
-                <div className="hv-kv-row">
                   <span>Victory Bounty</span>
-                  <strong style={{ color: '#FFE600' }}>2× Satchel + {BOSS_BAILIFF.bossCoreReward} Boss Core</strong>
+                  <strong style={{ color: '#FFE600' }}>2× Satchel + {BOSS_BAILIFF.bossCoreReward} Core</strong>
                 </div>
                 <div className="hv-kv-row">
                   <span>First-Kill Unlock</span>
@@ -858,11 +837,11 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
               </div>
 
               <div className="hv-summary-box hv-tabular">
-                <div className="hv-display" style={{ fontSize: 13, color: '#00F0FF' }}>
+                <div className="hv-display" style={{ fontSize: 12, color: '#00F0FF' }}>
                   VAULT RECORD
                 </div>
                 <div className="hv-kv-row">
-                  <span>Raids Played / Extracted</span>
+                  <span>Raids / Extracted</span>
                   <strong>
                     {save.bestRunStats.runsPlayed} / {save.bestRunStats.extractionsCompleted}
                   </strong>
@@ -872,7 +851,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                   <strong style={{ color: '#FFE600' }}>{save.bestRunStats.bossesDefeated}</strong>
                 </div>
                 <div className="hv-kv-row">
-                  <span>Best Kills / Best Shards</span>
+                  <span>Best Kills / Shards</span>
                   <strong>
                     {save.bestRunStats.bestKills} / ◆ {save.bestRunStats.bestShardsInRun}
                   </strong>
@@ -893,10 +872,9 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
         {/* TAB 4: DEEDS & SETTINGS */}
         {activeTab === 'settings' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
-            {/* DEEDS */}
-            <section className="hv-item-card" style={{ gap: 10 }}>
-              <div className="hv-display" style={{ fontSize: 20, color: '#FFE600' }}>
+          <div className="hv-hub-two-col">
+            <section className="hv-item-card" style={{ gap: 8 }}>
+              <div className="hv-display" style={{ fontSize: 18, color: '#FFE600' }}>
                 VAULT DEEDS ({save.deedsCompleted.length}/{DEEDS.length})
               </div>
               {DEEDS.map((deed) => {
@@ -907,19 +885,19 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                     style={{
                       background: '#121120',
                       border: `2.5px solid ${done ? '#00F5A0' : '#0B0A14'}`,
-                      padding: '9px 11px',
+                      padding: '8px 10px',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      gap: 10,
+                      gap: 8,
                     }}
                   >
                     <div>
-                      <div className="hv-display" style={{ fontSize: 14, color: done ? '#00F5A0' : '#F8F7FF' }}>
+                      <div className="hv-display" style={{ fontSize: 13.5, color: done ? '#00F5A0' : '#F8F7FF' }}>
                         {done ? '✓ ' : ''}
                         {deed.name}
                       </div>
-                      <div style={{ fontSize: 12, color: '#B8B6DA' }}>{deed.description}</div>
+                      <div style={{ fontSize: 11.5, color: '#B8B6DA' }}>{deed.description}</div>
                     </div>
                     <span className={`hv-tag ${done ? 'hv-tag--spark' : 'hv-tag--kinetic'}`}>
                       {deed.rewardType === 'shards'
@@ -933,13 +911,11 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
               })}
             </section>
 
-            {/* COMFORT, VISUAL & AUDIO SETTINGS */}
-            <section className="hv-item-card" style={{ gap: 12 }}>
-              <div className="hv-display" style={{ fontSize: 20, color: '#00F0FF' }}>
+            <section className="hv-item-card" style={{ gap: 10 }}>
+              <div className="hv-display" style={{ fontSize: 18, color: '#00F0FF' }}>
                 COMFORT, VISUAL &amp; AUDIO SETTINGS
               </div>
 
-              {/* Player VFX Opacity */}
               <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
                   <span>Player VFX Opacity</span>
@@ -957,7 +933,6 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                 />
               </label>
 
-              {/* Damage Numbers */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontSize: 13, fontWeight: 700 }}>Damage Numbers</span>
                 <div style={{ display: 'flex', gap: 5 }}>
@@ -974,7 +949,6 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                 </div>
               </div>
 
-              {/* Halftone Intensity */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontSize: 13, fontWeight: 700 }}>Ben-Day Halftone</span>
                 <div style={{ display: 'flex', gap: 5 }}>
@@ -991,7 +965,6 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                 </div>
               </div>
 
-              {/* Boolean Comfort Toggles */}
               {(
                 [
                   ['reducedFlash', 'Reduced Flash / No Chromatic Split'],
@@ -1018,7 +991,6 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                 );
               })}
 
-              {/* Audio Volume Sliders */}
               <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
                   <span>Master Volume</span>

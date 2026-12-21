@@ -1,5 +1,6 @@
 import type { LevelMapDef, MapObstacle } from '@data/schemas';
 import type { SimEvent } from '@engine/EventBus';
+import type { TouchAimPreview } from '@input/types';
 import { createDefaultSettings, type VisualSettings } from '@sim/meta/SaveSchema';
 import type { EnemyState, ISimWorld, ProjectileState } from '@sim/types';
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
@@ -108,6 +109,16 @@ export class PixiRenderer {
   private kickVy = 0;
   private viewWidth = 1280;
   private viewHeight = 720;
+  private worldZoom = 1.0;
+
+  // Adaptive mobile thermal DPR scaling (1.75 -> 1.35 -> 1.0 with 6s cooldown)
+  private isCoarsePointer = false;
+  private activeDpr = 1.0;
+  private emaRenderMs = 8.0;
+  private emaFrameDtMs = 16.0;
+  private slowDurationSec = 0;
+  private thermalCooldownSec = 0;
+
   private currentMapId = '';
   private currentSettings: VisualSettings = createDefaultSettings();
   private animClock = 0;
@@ -131,7 +142,10 @@ export class PixiRenderer {
     const app = new Application();
     const initWidth = Math.max(320, hostEl.clientWidth || window.innerWidth || 1280);
     const initHeight = Math.max(240, hostEl.clientHeight || window.innerHeight || 720);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.isCoarsePointer = this.detectCoarsePointer();
+    const maxInitialDpr = this.isCoarsePointer ? 1.75 : 2.0;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxInitialDpr);
+    this.activeDpr = dpr;
 
     await app.init({
       width: initWidth,
@@ -148,6 +162,8 @@ export class PixiRenderer {
     this.app = app;
     this.viewWidth = initWidth;
     this.viewHeight = initHeight;
+    this.worldZoom = this.computeWorldZoom(initWidth, initHeight);
+    this.worldContainer.scale.set(this.worldZoom, this.worldZoom);
 
     app.canvas.style.display = 'block';
     app.canvas.style.width = '100%';
@@ -688,10 +704,16 @@ export class PixiRenderer {
     this.mountSkidAccum = 0;
   }
 
-  render(world: ISimWorld, alpha: number, dt: number): void {
+  render(
+    world: ISimWorld,
+    alpha: number,
+    dt: number,
+    touchAimPreview?: Readonly<TouchAimPreview>,
+  ): void {
     const app = this.app;
     if (!app) return;
 
+    const renderStartMs = typeof performance !== 'undefined' ? performance.now() : 0;
     const safeDt = Math.min(0.05, Math.max(0, dt));
     const clampedAlpha = Math.max(0, Math.min(1, alpha));
     this.currentSettings = world.save.settings;
@@ -729,8 +751,15 @@ export class PixiRenderer {
     // 1. Update smooth 60 FPS camera + spring-damped directional kick
     this.updateCamera(world, heroX, heroY, safeDt);
 
-    // 2. Render Ground Telegraphs, Hazards, Boss Containment Ring, Extraction Pad, Shielder Arcs
-    this.telegraphRenderer?.render(world, safeDt, this.currentSettings);
+    // 2. Render Ground Telegraphs, Hazards, Boss Ring, Extraction Pad, Shielder Arcs & Touch Aim Preview
+    this.telegraphRenderer?.render(
+      world,
+      safeDt,
+      this.currentSettings,
+      heroX,
+      heroY,
+      touchAimPreview,
+    );
 
     // 3. Render XP Gems & Extraction Loot (Layer 3 — below enemies & bullets)
     this.renderXpAndLoot(world, clampedAlpha);
@@ -755,6 +784,7 @@ export class PixiRenderer {
       this.viewWidth,
       this.viewHeight,
       safeDt,
+      this.worldZoom,
     );
     this.postController?.update(safeDt, this.worldContainer, this.currentSettings);
 
@@ -762,6 +792,72 @@ export class PixiRenderer {
     this.frameDrawCalls = 0;
     app.render();
     this.lastDrawCalls = this.frameDrawCalls;
+
+    // 9. Adaptive thermal DPR step-down on sustained frame pressure (never oscillates)
+    if (world.phase === 'running' && safeDt > 0) {
+      const renderWorkMs =
+        typeof performance !== 'undefined' ? performance.now() - renderStartMs : 0;
+      this.updateAdaptiveThermalDpr(safeDt, dt * 1000, renderWorkMs);
+    }
+  }
+
+  private detectCoarsePointer(): boolean {
+    if (typeof window === 'undefined') return false;
+    const coarseMedia =
+      typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const touchPoints = typeof navigator !== 'undefined' ? (navigator.maxTouchPoints ?? 0) : 0;
+    return coarseMedia || touchPoints > 0;
+  }
+
+  /**
+   * Computes crisp responsive camera zoom:
+   * - Desktop / Steam Deck (>= 1000x600): exact 1.0x reference framing.
+   * - Mobile landscape (e.g. 844x390, 667x375): frames ~900-1040u width / ~480-520u height
+   *   so heroes, enemies, and hazards stay big, punchy, and thumb-readable.
+   * - Clamped cleanly to [0.72, 1.35] so portrait fallback also remains playable.
+   */
+  private computeWorldZoom(w: number, h: number): number {
+    if (h >= 600 && w >= 1000) {
+      return 1.0;
+    }
+    const isLandscape = w >= h;
+    const rawZoom = isLandscape
+      ? Math.min(w / 920, h / 480)
+      : Math.min(w / 520, h / 880);
+    const maxZoom = isLandscape ? 1.0 : 1.35;
+    return Math.max(0.72, Math.min(maxZoom, rawZoom));
+  }
+
+  private updateAdaptiveThermalDpr(
+    safeDt: number,
+    rawFrameDtMs: number,
+    renderWorkMs: number,
+  ): void {
+    if (this.thermalCooldownSec > 0) {
+      this.thermalCooldownSec = Math.max(0, this.thermalCooldownSec - safeDt);
+    }
+    if (this.activeDpr <= 1.15) return;
+
+    const clampedFrameMs = Math.min(60, Math.max(0, rawFrameDtMs));
+    this.emaFrameDtMs = this.emaFrameDtMs * 0.92 + clampedFrameMs * 0.08;
+    this.emaRenderMs = this.emaRenderMs * 0.92 + renderWorkMs * 0.08;
+
+    // Trigger only on genuine sustained frame drop (>18.5ms = <54 FPS) OR heavy main-thread render saturation (>15.5ms)
+    const underPressure = this.emaFrameDtMs > 18.5 || this.emaRenderMs > 15.5;
+    if (underPressure) {
+      this.slowDurationSec += safeDt;
+      if (this.slowDurationSec >= 2.0 && this.thermalCooldownSec <= 0 && this.app) {
+        const nextDpr = this.activeDpr > 1.45 ? 1.35 : 1.0;
+        const deviceDpr = window.devicePixelRatio || 1;
+        this.activeDpr = Math.min(deviceDpr, nextDpr);
+        this.app.renderer.resize(this.viewWidth, this.viewHeight, this.activeDpr);
+        this.postController?.resize(this.viewWidth, this.viewHeight);
+        this.slowDurationSec = 0;
+        this.thermalCooldownSec = 6.0;
+      }
+    } else {
+      this.slowDurationSec = Math.max(0, this.slowDurationSec - safeDt * 1.5);
+    }
   }
 
   private updateCamera(world: ISimWorld, heroX: number, heroY: number, dt: number): void {
@@ -780,9 +876,12 @@ export class PixiRenderer {
       this.camY += (targetY - this.camY) * follow;
     }
 
-    // Clamp camera softly within sculpted arena + modest void frame
-    const padX = Math.max(0, world.map.width * 0.5 - this.viewWidth * 0.44);
-    const padY = Math.max(0, world.map.height * 0.5 - this.viewHeight * 0.44);
+    // Clamp camera softly within sculpted arena + modest void frame (zoom-aware)
+    const zoom = this.worldZoom || 1;
+    const visW = this.viewWidth / zoom;
+    const visH = this.viewHeight / zoom;
+    const padX = Math.max(0, world.map.width * 0.5 - visW * 0.44);
+    const padY = Math.max(0, world.map.height * 0.5 - visH * 0.44);
     const midX = world.map.width * 0.5;
     const midY = world.map.height * 0.5;
     this.camX = Math.max(midX - padX - 110, Math.min(midX + padX + 110, this.camX));
@@ -808,18 +907,20 @@ export class PixiRenderer {
 
     const shakeX = this.currentSettings.screenShake ? this.kickX : 0;
     const shakeY = this.currentSettings.screenShake ? this.kickY : 0;
+    this.worldContainer.scale.set(zoom, zoom);
     this.worldContainer.position.set(
-      Math.round(this.viewWidth * 0.5 - this.camX + shakeX),
-      Math.round(this.viewHeight * 0.5 - this.camY + shakeY),
+      Math.round(this.viewWidth * 0.5 - (this.camX - shakeX) * zoom),
+      Math.round(this.viewHeight * 0.5 - (this.camY - shakeY) * zoom),
     );
   }
 
   private renderXpAndLoot(world: ISimWorld, alpha: number): void {
     const gems = world.xpGems;
-    const viewMinX = this.camX - this.viewWidth * 0.56;
-    const viewMaxX = this.camX + this.viewWidth * 0.56;
-    const viewMinY = this.camY - this.viewHeight * 0.56;
-    const viewMaxY = this.camY + this.viewHeight * 0.56;
+    const invZoom = 1 / (this.worldZoom || 1);
+    const viewMinX = this.camX - this.viewWidth * 0.56 * invZoom;
+    const viewMaxX = this.camX + this.viewWidth * 0.56 * invZoom;
+    const viewMinY = this.camY - this.viewHeight * 0.56 * invZoom;
+    const viewMaxY = this.camY + this.viewHeight * 0.56 * invZoom;
 
     const tex1 = this.registry.getTexture('xp_tier_1');
     const tex2 = this.registry.getTexture('xp_tier_2');
@@ -895,10 +996,11 @@ export class PixiRenderer {
   }
 
   private renderEntities(world: ISimWorld, alpha: number): void {
-    const viewMinX = this.camX - this.viewWidth * 0.58;
-    const viewMaxX = this.camX + this.viewWidth * 0.58;
-    const viewMinY = this.camY - this.viewHeight * 0.58;
-    const viewMaxY = this.camY + this.viewHeight * 0.58;
+    const invZoom = 1 / (this.worldZoom || 1);
+    const viewMinX = this.camX - this.viewWidth * 0.58 * invZoom;
+    const viewMaxX = this.camX + this.viewWidth * 0.58 * invZoom;
+    const viewMinY = this.camY - this.viewHeight * 0.58 * invZoom;
+    const viewMaxY = this.camY + this.viewHeight * 0.58 * invZoom;
 
     const shadowTex = this.registry.getTexture('fx_shadow');
     const eliteFx = this.eliteFxLayer;
@@ -1168,10 +1270,11 @@ export class PixiRenderer {
     const beams = this.beamVfxLayer;
     beams.clear();
 
-    const viewMinX = this.camX - this.viewWidth * 0.6;
-    const viewMaxX = this.camX + this.viewWidth * 0.6;
-    const viewMinY = this.camY - this.viewHeight * 0.6;
-    const viewMaxY = this.camY + this.viewHeight * 0.6;
+    const invZoom = 1 / (this.worldZoom || 1);
+    const viewMinX = this.camX - this.viewWidth * 0.6 * invZoom;
+    const viewMaxX = this.camX + this.viewWidth * 0.6 * invZoom;
+    const viewMinY = this.camY - this.viewHeight * 0.6 * invZoom;
+    const viewMaxY = this.camY + this.viewHeight * 0.6 * invZoom;
 
     // Count friendly projectile density to enforce dynamic overlap opacity scaling (NO whiteout!)
     let activeFriendly = 0;
@@ -1304,9 +1407,10 @@ export class PixiRenderer {
     const rect = app.canvas.getBoundingClientRect();
     const sx = clientX - rect.left;
     const sy = clientY - rect.top;
+    const zoom = this.worldZoom || 1;
     return {
-      x: sx - this.worldContainer.position.x,
-      y: sy - this.worldContainer.position.y,
+      x: (sx - this.worldContainer.position.x) / zoom,
+      y: (sy - this.worldContainer.position.y) / zoom,
     };
   }
 
@@ -1316,12 +1420,22 @@ export class PixiRenderer {
     if (!app || !host) return;
     const w = Math.max(320, host.clientWidth || window.innerWidth || 1280);
     const h = Math.max(240, host.clientHeight || window.innerHeight || 720);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxCap = this.isCoarsePointer ? 1.75 : 2.0;
+    const dpr = Math.min(window.devicePixelRatio || 1, Math.min(maxCap, this.activeDpr));
     this.viewWidth = w;
     this.viewHeight = h;
-    app.renderer.resolution = dpr;
-    app.renderer.resize(w, h);
+    this.worldZoom = this.computeWorldZoom(w, h);
+    this.worldContainer.scale.set(this.worldZoom, this.worldZoom);
+    app.renderer.resize(w, h, dpr);
     this.postController?.resize(w, h);
+  }
+
+  getWorldZoom(): number {
+    return this.worldZoom;
+  }
+
+  getActiveDpr(): number {
+    return this.activeDpr;
   }
 
   getDrawCalls(): number {

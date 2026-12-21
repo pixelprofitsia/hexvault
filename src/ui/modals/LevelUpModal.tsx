@@ -36,7 +36,6 @@ function DraftEmblem({ option }: { option: DraftOption }) {
         aria-hidden="true"
         style={{ position: 'relative', zIndex: 1 }}
       >
-        {/* Starburst comic backdrop */}
         <polygon
           points="60,4 70,22 92,14 82,34 106,38 82,46 92,64 70,56 60,72 50,56 28,64 38,46 14,38 38,34 28,14 50,22"
           fill={isEvo ? '#FFE600' : accent}
@@ -91,7 +90,7 @@ function DraftEmblem({ option }: { option: DraftOption }) {
 }
 
 export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) => {
-  const { draftOptions, player } = snapshot;
+  const { draftOptions, player, deviceType } = snapshot;
   const [focusedIndex, setFocusedIndex] = useState(0);
   const draftKey = draftOptions.map((o) => o.id).join('|');
 
@@ -154,6 +153,7 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
 
   const hasEvolution = draftOptions.some((o) => o.badge === 'EVOLUTION');
   const activeTags: BuildTag[] = ['kinetic', 'spark', 'void'];
+  const isTouch = deviceType === 'touch';
 
   return (
     <div
@@ -168,11 +168,11 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
           <div className="hv-draft-banner">
             <span className="hv-unskew" style={{ display: 'inline-block' }}>
               ISSUE #{String(player.level).padStart(2, '0')} •{' '}
-              {hasEvolution ? 'EVOLUTION OVERCLOCK!' : 'POWER DRAFT'}
+              {hasEvolution ? 'EVOLUTION!' : 'POWER DRAFT'}
             </span>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
             {activeTags.map((tag) => {
               const count = player.activeTagCounts[tag] ?? 0;
               const unlocked = count >= 2;
@@ -202,12 +202,16 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
               player.banishesRemaining > 0 &&
               option.kind !== 'heal_shards' &&
               option.kind !== 'evolution';
-            const isFocused = idx === focusedIndex;
+            const isFocused = idx === focusedIndex && !isTouch;
+
+            const pickOption = () =>
+              bridge.dispatch({ type: 'pick_draft', optionId: option.id });
 
             return (
               <div
                 key={option.id}
-                role="button"
+                role="group"
+                aria-label={option.title}
                 tabIndex={0}
                 className={`hv-draft-card ${isEvo ? 'hv-draft-card--evo' : ''}`}
                 style={
@@ -216,11 +220,11 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
                     : undefined
                 }
                 onMouseEnter={() => setFocusedIndex(idx)}
-                onClick={() => bridge.dispatch({ type: 'pick_draft', optionId: option.id })}
+                onClick={pickOption}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                     e.preventDefault();
-                    bridge.dispatch({ type: 'pick_draft', optionId: option.id });
+                    pickOption();
                   }
                 }}
               >
@@ -232,8 +236,10 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
                     {option.badge}
                   </span>
                   {option.nextLevel !== undefined && (
-                    <span className="hv-display" style={{ fontSize: 13, color: '#FFE600' }}>
-                      {option.currentLevel ? `LV ${option.currentLevel} → ${option.nextLevel}` : `LV ${option.nextLevel}`}
+                    <span className="hv-display" style={{ fontSize: 12, color: '#FFE600' }}>
+                      {option.currentLevel
+                        ? `LV ${option.currentLevel}→${option.nextLevel}`
+                        : `LV ${option.nextLevel}`}
                     </span>
                   )}
                 </div>
@@ -247,7 +253,7 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
 
                 <div className="hv-draft-desc">{option.description}</div>
 
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                   {option.tags.map((t) => (
                     <span key={t} className={`hv-tag hv-tag--${t}`}>
                       {TAG_LABELS[t]}
@@ -256,7 +262,17 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
                 </div>
 
                 <div className="hv-draft-footer">
-                  <span className="hv-key-badge">[{idx + 1}] PICK</span>
+                  <button
+                    type="button"
+                    className="hv-key-badge"
+                    style={{ cursor: 'pointer' }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      pickOption();
+                    }}
+                  >
+                    {isTouch ? 'TAP TO PICK' : `[${idx + 1}] PICK`}
+                  </button>
                   {canBanish && (
                     <button
                       type="button"
@@ -275,18 +291,23 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
           })}
         </div>
 
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <button
             type="button"
             className="hv-btn hv-btn--cyan"
+            style={{ minHeight: 38 }}
             disabled={player.rerollsRemaining <= 0}
             onClick={() => bridge.dispatch({ type: 'reroll_draft' })}
           >
-            <span>REROLL [R] • {player.rerollsRemaining} LEFT</span>
+            <span>
+              REROLL{!isTouch ? ' [R]' : ''} • {player.rerollsRemaining} LEFT
+            </span>
           </button>
-          <span style={{ fontSize: 13, color: '#C8C6E8', fontWeight: 700 }}>
-            Press <strong>1 / 2 / 3</strong> or click a card to equip immediately
-          </span>
+          {!isTouch && (
+            <span className="hv-draft-kb-hint" style={{ fontSize: 13, color: '#C8C6E8', fontWeight: 700 }}>
+              Press <strong>1 / 2 / 3</strong> or click a card to equip immediately
+            </span>
+          )}
         </div>
       </div>
     </div>

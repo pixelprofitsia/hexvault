@@ -40,11 +40,22 @@ async function bootstrap(): Promise<void> {
     platform.persistSave(nextSave);
   });
 
+  const searchParams = new URLSearchParams(window.location.search);
+  const isParamEnabled = (key: string): boolean => {
+    if (!searchParams.has(key)) return false;
+    const raw = searchParams.get(key);
+    return raw !== '0' && raw !== 'false';
+  };
+  const forcedMobile = isParamEnabled('mobile') || isParamEnabled('touch');
+
   const audio = new AudioEngine(world.save.settings);
   const renderer = new PixiRenderer();
   const inputManager = new InputManager({
-    initialDeviceType: platform.isTouchPrimary() ? 'touch' : 'kbm',
+    initialDeviceType: forcedMobile || platform.isTouchPrimary() ? 'touch' : 'kbm',
   });
+  if (forcedMobile) {
+    inputManager.setForcedTouchMode(true);
+  }
   const bridge = new UiBridge(world.save);
 
   await renderer.init(gameRoot);
@@ -54,7 +65,7 @@ async function bootstrap(): Promise<void> {
   inputManager.attach(canvas, (cx, cy) => renderer.screenToWorld(cx, cy));
   inputManager.setModalOpen(world.phase !== 'running');
 
-  let debugOpen = new URLSearchParams(window.location.search).has('debug');
+  let debugOpen = isParamEnabled('debug');
   let slowMoRemainingSec = 0;
 
   let loop!: GameLoop;
@@ -171,7 +182,7 @@ async function bootstrap(): Promise<void> {
         }
       }
 
-      renderer.render(world, alpha, rawDeltaSec);
+      renderer.render(world, alpha, rawDeltaSec, inputManager.getTouchAimPreview());
       publishUi(false);
     },
   });
@@ -282,6 +293,57 @@ async function bootstrap(): Promise<void> {
     renderer.resize();
   };
   window.addEventListener('resize', onResize);
+  window.visualViewport?.addEventListener('resize', onResize);
+
+  // Mobile background auto-pause: cleanly pause active runs & clear stuck touch pointers
+  const handleBackgroundAutoPause = (): void => {
+    inputManager.touch.resetAll();
+    if (world.phase === 'running') {
+      world.setPaused(true);
+      inputManager.setModalOpen(true);
+      publishUi(true);
+    }
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      handleBackgroundAutoPause();
+    }
+  });
+  window.addEventListener('pagehide', handleBackgroundAutoPause);
+
+  // Installed standalone/fullscreen PWA: safe non-throwing landscape orientation lock on first tap
+  const isStandalonePwa =
+    (typeof window.matchMedia === 'function' &&
+      window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) ||
+    (navigator as unknown as { standalone?: boolean }).standalone === true;
+  if (isStandalonePwa) {
+    window.addEventListener(
+      'pointerdown',
+      () => {
+        try {
+          const orientation = window.screen?.orientation as
+            | (ScreenOrientation & { lock?: (mode: string) => Promise<void> })
+            | undefined;
+          orientation?.lock?.('landscape')?.catch(() => {});
+        } catch {
+          // Ignore unsupported orientation lock browsers (e.g. iOS Safari)
+        }
+      },
+      { once: true, passive: true },
+    );
+  }
+
+  // Register installable PWA Service Worker in production builds only (never interferes with Vite HMR)
+  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    const registerSw = (): void => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    };
+    if (document.readyState === 'complete') {
+      registerSw();
+    } else {
+      window.addEventListener('load', registerSw, { once: true });
+    }
+  }
 
   const root = createRoot(uiRoot);
   root.render(

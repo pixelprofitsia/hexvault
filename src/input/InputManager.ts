@@ -1,6 +1,11 @@
 import { GamepadAdapter } from './GamepadAdapter';
 import { TouchAdapter } from './TouchAdapter';
-import { createEmptyInputFrame, type InputDeviceType, type InputFrame } from './types';
+import {
+  createEmptyInputFrame,
+  type InputDeviceType,
+  type InputFrame,
+  type TouchAimPreview,
+} from './types';
 
 export type ScreenToWorldFn = (clientX: number, clientY: number) => { x: number; y: number };
 
@@ -30,12 +35,12 @@ function isEditableTarget(target: EventTarget | null): boolean {
  * Unified cross-platform InputManager producing canonical `InputFrame` snapshots for the 60 Hz sim.
  *
  * Dual-bound canonical map:
- * - Move: WASD / Arrows | Left Stick (D-Pad fallback) | Touch Thumbstick
- * - Aim: Cursor -> world coords | Right Stick override | Tab auto-aim lock toggle
- * - Dash: Space / Shift | LB / A | Touch Anchor
- * - Weapon Active: Q + canvas-only LMB | RT / X | Touch Arc 1
- * - Offhand Active: E + canvas-only RMB (contextmenu suppressed) | LT / B | Touch Arc 2
- * - Mount Surge: R / F | RB / Y | Touch Arc 3
+ * - Move: WASD / Arrows | Left Stick (D-Pad fallback) | Floating Touch Thumbstick
+ * - Aim: Cursor -> world coords | Right Stick override | Touch Drag-to-Aim release | Tab auto-aim lock
+ * - Dash: Space / Shift | LB / A | Touch 76px Anchor (Tap or Drag-to-Aim)
+ * - Weapon Active: Q + canvas-only LMB | RT / X | Touch Fan 1 (Tap or Drag-to-Aim)
+ * - Offhand Active: E + canvas-only RMB (contextmenu suppressed) | LT / B | Touch Fan 2
+ * - Mount Surge: R / F | RB / Y | Touch Fan 3
  * - Pause: Escape / P | Start
  * - Debug HUD: Backquote (`)
  */
@@ -86,7 +91,22 @@ export class InputManager {
   }
 
   public getDeviceType(): InputDeviceType {
+    if (this.touch.isForcedTouchMode()) {
+      return 'touch';
+    }
     return this.deviceType;
+  }
+
+  /** Forces touch controls & `deviceType === 'touch'` (used by `?mobile=1` preview). */
+  public setForcedTouchMode(enabled: boolean): void {
+    this.touch.setForcedTouchMode(enabled);
+    if (enabled) {
+      this.deviceType = 'touch';
+    }
+  }
+
+  public getTouchAimPreview(): Readonly<TouchAimPreview> {
+    return this.touch.getAimPreview();
   }
 
   public setScreenToWorld(fn: ScreenToWorldFn | null): void {
@@ -106,10 +126,13 @@ export class InputManager {
 
   /**
    * Marks whether a UI modal/screen (Hub, Level-Up, Pause, Summary) is open.
-   * Closing a modal automatically starts the 150ms post-modal grace window.
+   * Opening a modal resets all touch pointers/aim previews cleanly; closing enforces the 150ms grace.
    */
   public setModalOpen(open: boolean, nowMs?: number): void {
     if (open) {
+      if (!this.modalOpen) {
+        this.touch.resetAll();
+      }
       this.modalOpen = true;
       this.clearCombatEdges();
     } else if (this.modalOpen) {
@@ -179,6 +202,7 @@ export class InputManager {
     }
 
     this.heldKeys.clear();
+    this.touch.resetAll();
     this.clearCombatEdges();
   }
 
@@ -190,14 +214,14 @@ export class InputManager {
 
   /**
    * Produces a unified `InputFrame` for the current simulation tick and consumes
-   * all edge-triggered action latches.
+   * all edge-triggered action latches and single-tick touch drag-aim release vectors.
    */
   public sample(playerWorldX = 0, playerWorldY = 0): InputFrame {
     const pad = this.gamepad.poll();
-    const touchState = this.touch.consumeState();
+    const touchState = this.touch.consumeFrame();
 
-    // Update active device type on concrete activity
-    if (touchState.hasActivity) {
+    // Update active device type on concrete activity (forced touch stays 'touch')
+    if (this.touch.isForcedTouchMode() || touchState.hasActivity) {
       this.deviceType = 'touch';
     } else if (pad.hasActivity) {
       this.deviceType = 'gamepad';
@@ -225,14 +249,22 @@ export class InputManager {
       moveY = touchState.moveY;
     }
 
-    // 2. Aiming: Right stick override -> Cursor world aim -> Last facing/auto-aim
+    // 2. Aiming: Touch drag-aim spell release -> Right stick -> Cursor world aim -> Auto-aim
     let aimWorldX = playerWorldX + this.lastAimDirX * 160;
     let aimWorldY = playerWorldY + this.lastAimDirY * 160;
     let aimDirX = this.lastAimDirX;
     let aimDirY = this.lastAimDirY;
     let hasManualAim = false;
 
-    if (pad.hasAim) {
+    if (touchState.hasSpellAim) {
+      aimDirX = touchState.spellAimDirX;
+      aimDirY = touchState.spellAimDirY;
+      aimWorldX = playerWorldX + aimDirX * 240;
+      aimWorldY = playerWorldY + aimDirY * 240;
+      hasManualAim = true;
+      this.lastAimDirX = aimDirX;
+      this.lastAimDirY = aimDirY;
+    } else if (pad.hasAim) {
       aimDirX = pad.aimDirX;
       aimDirY = pad.aimDirY;
       aimWorldX = playerWorldX + aimDirX * 240;
@@ -266,7 +298,7 @@ export class InputManager {
       aimWorldY = playerWorldY + aimDirY * 160;
     }
 
-    const frame = createEmptyInputFrame(this.deviceType);
+    const frame = createEmptyInputFrame(this.getDeviceType());
     frame.moveX = moveX;
     frame.moveY = moveY;
     frame.aimWorldX = aimWorldX;
@@ -274,6 +306,9 @@ export class InputManager {
     frame.aimDirX = aimDirX;
     frame.aimDirY = aimDirY;
     frame.hasManualAim = hasManualAim;
+    frame.hasDashAim = touchState.hasDashAim;
+    frame.dashDirX = touchState.dashDirX;
+    frame.dashDirY = touchState.dashDirY;
     frame.autoAimLockToggle = this.autoAimToggleQueued || pad.autoAimLockToggle;
     frame.dashPressed = this.dashQueued || pad.dashPressed || touchState.dashPressed;
     frame.weaponActivePressed =
@@ -305,11 +340,21 @@ export class InputManager {
   private bindCanvasListeners(el: HTMLElement): void {
     el.addEventListener('pointerdown', this.handleCanvasPointerDown);
     el.addEventListener('contextmenu', this.handleContextMenu);
+    el.addEventListener('selectstart', this.handlePreventDefault);
+    el.addEventListener('touchstart', this.handleCanvasTouchStart, { passive: false });
+    el.addEventListener('gesturestart', this.handlePreventDefault, { passive: false });
+    el.addEventListener('gesturechange', this.handlePreventDefault, { passive: false });
+    el.addEventListener('gestureend', this.handlePreventDefault, { passive: false });
   }
 
   private unbindCanvasListeners(el: HTMLElement): void {
     el.removeEventListener('pointerdown', this.handleCanvasPointerDown);
     el.removeEventListener('contextmenu', this.handleContextMenu);
+    el.removeEventListener('selectstart', this.handlePreventDefault);
+    el.removeEventListener('touchstart', this.handleCanvasTouchStart);
+    el.removeEventListener('gesturestart', this.handlePreventDefault);
+    el.removeEventListener('gesturechange', this.handlePreventDefault);
+    el.removeEventListener('gestureend', this.handlePreventDefault);
   }
 
   private isCanvasTarget(target: EventTarget | null): boolean {
@@ -320,8 +365,22 @@ export class InputManager {
     if (this.canvas instanceof HTMLCanvasElement) {
       return target === this.canvas;
     }
-    return target === this.canvas || (target instanceof HTMLCanvasElement && this.canvas.contains(target));
+    return (
+      target === this.canvas ||
+      (target instanceof HTMLCanvasElement && this.canvas.contains(target))
+    );
   }
+
+  private readonly handlePreventDefault = (e: Event): void => {
+    e.preventDefault();
+  };
+
+  private readonly handleCanvasTouchStart = (e: TouchEvent): void => {
+    // Guard against iOS Safari accidental multi-finger pinch-zoom / double-tap zoom on canvas
+    if (e.touches.length > 1 || e.cancelable) {
+      e.preventDefault();
+    }
+  };
 
   private readonly handleContextMenu = (e: Event): void => {
     if (this.isCanvasTarget(e.target)) {
@@ -330,7 +389,7 @@ export class InputManager {
   };
 
   private readonly handleCanvasPointerDown = (e: PointerEvent): void => {
-    if (e.pointerType === 'touch') {
+    if (e.pointerType === 'touch' || this.touch.isForcedTouchMode()) {
       this.deviceType = 'touch';
       return;
     }
@@ -353,6 +412,10 @@ export class InputManager {
   };
 
   private readonly handleWindowPointerDown = (e: PointerEvent): void => {
+    if (this.touch.isForcedTouchMode()) {
+      this.deviceType = 'touch';
+      return;
+    }
     if (e.pointerType === 'touch') {
       this.deviceType = 'touch';
     } else if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
@@ -364,7 +427,7 @@ export class InputManager {
   };
 
   private readonly handlePointerMove = (e: PointerEvent): void => {
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch' || this.touch.isForcedTouchMode()) return;
     this.mouseClientX = e.clientX;
     this.mouseClientY = e.clientY;
     this.hasMousePosition = true;
@@ -387,7 +450,7 @@ export class InputManager {
       return;
     }
 
-    if (this.deviceType !== 'kbm') {
+    if (!this.touch.isForcedTouchMode() && this.deviceType !== 'kbm') {
       this.deviceType = 'kbm';
     }
 
@@ -410,7 +473,6 @@ export class InputManager {
       code === 'ArrowLeft' ||
       code === 'ArrowRight'
     ) {
-      // Prevent accidental page scroll or button re-activation during gameplay
       if (!this.modalOpen) {
         e.preventDefault();
       }
@@ -447,8 +509,9 @@ export class InputManager {
 
   private readonly handleBlur = (): void => {
     this.heldKeys.clear();
+    this.touch.resetAll();
   };
 }
 
 export { GamepadAdapter, TouchAdapter, createEmptyInputFrame };
-export type { InputDeviceType, InputFrame };
+export type { InputDeviceType, InputFrame, TouchAimPreview };

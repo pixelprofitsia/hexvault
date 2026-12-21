@@ -16,7 +16,7 @@ function formatRunTime(sec: number): string {
 
 function getBlueprintLabel(bpId: string): string {
   const found = GEAR_ITEMS.find((g) => g.craftCost?.blueprintId === bpId);
-  return found ? `${found.name} Blueprint` : bpId;
+  return found ? `${found.name} BP` : bpId;
 }
 
 function getDeedLabel(deedId: string): string {
@@ -27,6 +27,7 @@ function getDeedLabel(deedId: string): string {
 export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, bridge }) => {
   const summary = snapshot.summary;
   const isExtracted = (summary?.outcome ?? snapshot.phase) === 'extracted';
+  const isTouch = snapshot.deviceType === 'touch';
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -73,7 +74,7 @@ export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, 
             justifyContent: 'space-between',
             alignItems: 'center',
             flexWrap: 'wrap',
-            gap: 10,
+            gap: 8,
             position: 'relative',
             zIndex: 2,
           }}
@@ -82,7 +83,7 @@ export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, 
             <div
               className="hv-display"
               style={{
-                fontSize: 'clamp(26px, 4vw, 38px)',
+                fontSize: 'clamp(20px, 3.2vw, 34px)',
                 color: isExtracted ? '#00F5A0' : '#FF1E6E',
                 lineHeight: 1.05,
               }}
@@ -93,12 +94,12 @@ export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, 
                   : 'HEIST EXTRACTED!'
                 : 'EMERGENCY TETHER ENGAGED'}
             </div>
-            <div style={{ fontSize: 14, color: '#D8D6F2', marginTop: 4 }}>
+            <div style={{ fontSize: 12.5, color: '#D8D6F2', marginTop: 2 }}>
               {isExtracted
                 ? bossDefeated
-                  ? 'The Bailiff of Clocks fell — 2× Vault Bonus & Boss Core secured!'
-                  : 'Clean rift extraction! 100% of your satchel is banked in the Safehouse.'
-                : 'Equipped gear is safe. Tether salvaged 35% of your shards and 1 secured blueprint.'}
+                  ? 'Bailiff defeated — 2× Vault Bonus & Boss Core secured!'
+                  : 'Clean extraction! 100% of your satchel is banked in the Safehouse.'
+                : 'Gear stays safe. Tether salvaged 35% shards + 1 secured blueprint.'}
             </div>
           </div>
 
@@ -107,8 +108,8 @@ export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, 
             style={{
               background: isExtracted ? '#FFE600' : '#FF1E6E',
               color: isExtracted ? '#0B0A14' : '#F8F7FF',
-              fontSize: 14,
-              padding: '5px 12px',
+              fontSize: 12,
+              padding: '4px 10px',
             }}
           >
             {isExtracted ? (bossDefeated ? '2× BOSS BONUS' : '100% BANKED') : '35% TETHER SALVAGE'}
@@ -117,31 +118,27 @@ export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, 
 
         <div className="hv-summary-grid hv-tabular" style={{ position: 'relative', zIndex: 2 }}>
           <div className="hv-summary-box">
-            <div className="hv-display" style={{ fontSize: 15, color: '#00F0FF' }}>
+            <div className="hv-display" style={{ fontSize: 13.5, color: '#00F0FF' }}>
               COMBAT DOSSIER
             </div>
             <div className="hv-kv-row">
-              <span>Time Survived</span>
-              <strong>{formatRunTime(elapsedSec)}</strong>
-            </div>
-            <div className="hv-kv-row">
-              <span>Wave Reached</span>
-              <strong>Wave {waveReached} / {snapshot.totalWaves}</strong>
+              <span>Time / Wave</span>
+              <strong>
+                {formatRunTime(elapsedSec)} • W{waveReached}/{snapshot.totalWaves}
+              </strong>
             </div>
             <div className="hv-kv-row">
               <span>Power Level</span>
               <strong>Level {levelReached}</strong>
             </div>
             <div className="hv-kv-row">
-              <span>Enemies Defeated</span>
-              <strong style={{ color: '#FFE600' }}>{kills.toLocaleString()}</strong>
+              <span>Kills / Elites</span>
+              <strong style={{ color: '#FFE600' }}>
+                {kills.toLocaleString()} / {elitesKilled}
+              </strong>
             </div>
             <div className="hv-kv-row">
-              <span>Elites Slain</span>
-              <strong>{elitesKilled}</strong>
-            </div>
-            <div className="hv-kv-row">
-              <span>The Bailiff of Clocks</span>
+              <span>Bailiff of Clocks</span>
               <strong style={{ color: bossDefeated ? '#00F5A0' : '#9B99BF' }}>
                 {bossDefeated ? 'DEFEATED ★' : 'SURVIVED'}
               </strong>
@@ -149,38 +146,31 @@ export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, 
           </div>
 
           <div className="hv-summary-box">
-            <div className="hv-display" style={{ fontSize: 15, color: '#FFE600' }}>
-              VAULT HAUL BREAKDOWN
+            <div className="hv-display" style={{ fontSize: 13.5, color: '#FFE600' }}>
+              VAULT HAUL
             </div>
             <div className="hv-kv-row">
-              <span>Raw Shards Collected</span>
-              <strong>◆ {rawShards}</strong>
-            </div>
-            <div className="hv-kv-row">
-              <span>Greed / Boss Multiplier</span>
+              <span>Raw / Multiplier</span>
               <strong>
-                ×{greedMult.toFixed(2)} {bossBonus > 1 ? `× ${bossBonus} BOSS` : ''}
+                ◆ {rawShards} (×{greedMult.toFixed(2)}
+                {bossBonus > 1 ? ` ×${bossBonus}` : ''})
               </strong>
             </div>
             <div className="hv-kv-row">
               <span>Shards Banked</span>
-              <strong style={{ color: '#00F5A0', fontSize: 18 }}>+◆ {shardsBanked}</strong>
+              <strong style={{ color: '#00F5A0', fontSize: 16 }}>+◆ {shardsBanked}</strong>
             </div>
             {shardsLost > 0 && (
               <div className="hv-kv-row">
-                <span>Lost to Rift Collapse</span>
+                <span>Lost to Rift</span>
                 <strong style={{ color: '#FF1E6E' }}>-◆ {shardsLost}</strong>
               </div>
             )}
             <div className="hv-kv-row">
-              <span>Boss Cores Banked</span>
-              <strong style={{ color: bossCoresBanked > 0 ? '#FF1E6E' : '#9B99BF' }}>
-                +⬡ {bossCoresBanked}
+              <span>Cores / Total Vault</span>
+              <strong style={{ color: '#FFE600' }}>
+                +⬡ {bossCoresBanked} • ◆ {snapshot.save.shards}
               </strong>
-            </div>
-            <div className="hv-kv-row">
-              <span>Total Vault Shards</span>
-              <strong style={{ color: '#FFE600' }}>◆ {snapshot.save.shards}</strong>
             </div>
           </div>
         </div>
@@ -190,18 +180,18 @@ export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, 
             className="hv-summary-box"
             style={{ position: 'relative', zIndex: 2, borderColor: '#FFE600' }}
           >
-            <div className="hv-display" style={{ fontSize: 14, color: '#FFE600' }}>
-              UNLOCKS &amp; DEEDS CLAIMED
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span className="hv-display" style={{ fontSize: 12, color: '#FFE600', marginRight: 4 }}>
+                CLAIMED:
+              </span>
               {blueprintsBanked.map((bp) => (
                 <span key={bp} className="hv-tag hv-tag--spark">
-                  BLUEPRINT: {getBlueprintLabel(bp)}
+                  BP: {getBlueprintLabel(bp)}
                 </span>
               ))}
               {newlyUnlockedDeeds.map((d) => (
                 <span key={d} className="hv-tag hv-tag--kinetic">
-                  DEED ★ {getDeedLabel(d)}
+                  ★ {getDeedLabel(d)}
                 </span>
               ))}
             </div>
@@ -209,10 +199,11 @@ export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, 
         )}
 
         <div
+          className="hv-summary-actions"
           style={{
             display: 'flex',
             justifyContent: 'flex-end',
-            gap: 12,
+            gap: 10,
             flexWrap: 'wrap',
             position: 'relative',
             zIndex: 2,
@@ -223,14 +214,14 @@ export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, 
             className="hv-btn hv-btn--lg"
             onClick={() => bridge.dispatch({ type: 'return_hub' })}
           >
-            <span>RETURN TO HUB [ESC]</span>
+            <span>RETURN TO HUB{!isTouch ? ' [ESC]' : ''}</span>
           </button>
           <button
             type="button"
             className="hv-btn hv-btn--gold hv-btn--lg"
             onClick={() => bridge.dispatch({ type: 'redeploy' })}
           >
-            <span>RE-DEPLOY → [ENTER]</span>
+            <span>RE-DEPLOY →{!isTouch ? ' [ENTER]' : ''}</span>
           </button>
         </div>
       </div>

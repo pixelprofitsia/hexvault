@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import React, { useEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DebugHud } from '@debug/DebugHud';
 import type { TouchAdapter } from '@input/TouchAdapter';
 import type { RunPhase } from '@sim/types';
@@ -17,8 +17,14 @@ export interface AppProps {
   onModalClosed?: () => void;
 }
 
+function checkPortraitMobile(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.innerHeight > window.innerWidth && window.innerWidth < 600;
+}
+
 const PauseOverlay: React.FC<{ snapshot: UiSnapshot; bridge: UiBridge }> = ({ snapshot, bridge }) => {
   const { settings } = snapshot.save;
+  const isTouch = snapshot.deviceType === 'touch';
 
   return (
     <div
@@ -32,7 +38,7 @@ const PauseOverlay: React.FC<{ snapshot: UiSnapshot; bridge: UiBridge }> = ({ sn
         className="hv-summary-panel"
         style={{ width: 'min(480px, 100%)', alignItems: 'stretch', textAlign: 'center' }}
       >
-        <div className="hv-display" style={{ fontSize: 32, color: '#FFE600' }}>
+        <div className="hv-display" style={{ fontSize: 28, color: '#FFE600' }}>
           RAID PAUSED
         </div>
 
@@ -81,13 +87,13 @@ const PauseOverlay: React.FC<{ snapshot: UiSnapshot; bridge: UiBridge }> = ({ sn
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="hv-summary-actions" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button
             type="button"
             className="hv-btn hv-btn--gold hv-btn--lg"
             onClick={() => bridge.dispatch({ type: 'toggle_pause' })}
           >
-            <span>RESUME RAID [ESC]</span>
+            <span>RESUME RAID{!isTouch ? ' [ESC]' : ''}</span>
           </button>
           <button
             type="button"
@@ -113,6 +119,9 @@ export const App: React.FC<AppProps> = ({ bridge, touchAdapter = null, onModalCl
   const snapshot = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot);
   const prevPhaseRef = useRef<RunPhase>(snapshot.phase);
 
+  const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(checkPortraitMobile);
+  const [rotateDismissed, setRotateDismissed] = useState<boolean>(false);
+
   useEffect(() => {
     const prev = prevPhaseRef.current;
     if (prev !== 'running' && snapshot.phase === 'running') {
@@ -121,11 +130,28 @@ export const App: React.FC<AppProps> = ({ bridge, touchAdapter = null, onModalCl
     prevPhaseRef.current = snapshot.phase;
   }, [snapshot.phase, onModalClosed]);
 
+  useEffect(() => {
+    const updateOrientation = () => {
+      setIsPortraitMobile(checkPortraitMobile());
+    };
+    window.addEventListener('resize', updateOrientation);
+    window.addEventListener('orientationchange', updateOrientation);
+    return () => {
+      window.removeEventListener('resize', updateOrientation);
+      window.removeEventListener('orientationchange', updateOrientation);
+    };
+  }, []);
+
   const { settings } = snapshot.save;
   const inRun =
     snapshot.phase === 'running' ||
     snapshot.phase === 'level_up' ||
     snapshot.phase === 'paused';
+  const showRotateNudge =
+    isPortraitMobile &&
+    !rotateDismissed &&
+    (snapshot.phase === 'hub' || snapshot.phase === 'running') &&
+    (snapshot.deviceType === 'touch' || Boolean(touchAdapter?.isTouchDetected()));
 
   return (
     <div
@@ -133,6 +159,53 @@ export const App: React.FC<AppProps> = ({ bridge, touchAdapter = null, onModalCl
       data-halftone={settings.halftoneIntensity}
       data-reduced-flash={settings.reducedFlash ? 'true' : 'false'}
     >
+      {showRotateNudge && (
+        <div
+          className="hv-rotate-nudge"
+          data-ui-interactive="true"
+          role="status"
+          aria-live="polite"
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <svg
+              className="hv-rotate-icon"
+              width="30"
+              height="30"
+              viewBox="0 0 30 30"
+              aria-hidden="true"
+            >
+              <rect
+                x="8"
+                y="3"
+                width="14"
+                height="24"
+                rx="3"
+                fill="#1B1A2E"
+                stroke="#00F0FF"
+                strokeWidth="2.5"
+              />
+              <circle cx="15" cy="23" r="1.5" fill="#FFE600" />
+            </svg>
+            <div>
+              <div className="hv-display" style={{ fontSize: 13.5, color: '#FFE600' }}>
+                ROTATE FOR BEST PLAY
+              </div>
+              <div style={{ fontSize: 11.5, color: '#D8D6F2' }}>
+                Landscape two-thumb mode gives full arena view!
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="hv-btn hv-btn--sm hv-btn--cyan"
+            style={{ minHeight: 44, flexShrink: 0 }}
+            onClick={() => setRotateDismissed(true)}
+          >
+            <span>PLAY ANYWAY</span>
+          </button>
+        </div>
+      )}
+
       {snapshot.phase === 'hub' && <HubScreen snapshot={snapshot} bridge={bridge} />}
 
       {inRun && <RunHud snapshot={snapshot} bridge={bridge} touchAdapter={touchAdapter} />}

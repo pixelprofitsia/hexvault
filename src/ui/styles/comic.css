@@ -1,5 +1,6 @@
 /* ==========================================================================
-   HEXVAULT — Into the Spider-Verse Comic Graphic-Novel UI System
+   HEXVAULT v0.2.0 — Into the Spider-Verse Comic Graphic-Novel UI System
+   Desktop 16:9 • Steam Deck 16:10 • Mobile-First Landscape Two-Thumb PWA
    Palette Contract:
      Ink #0B0A14 | Base #1B1A2E | Trim #24233D | Paper #F8F7FF
      Cyan #00F0FF | Gold #FFE600 | Magenta #FF1E6E | Emerald #00F5A0
@@ -32,20 +33,28 @@
   --hv-skew: -4deg;
   --hv-unskew: 4deg;
 
-  --hv-safe-top: max(10px, env(safe-area-inset-top));
-  --hv-safe-bottom: max(10px, env(safe-area-inset-bottom));
-  --hv-safe-left: max(12px, env(safe-area-inset-left));
-  --hv-safe-right: max(12px, env(safe-area-inset-right));
+  --hv-safe-top: max(8px, env(safe-area-inset-top));
+  --hv-safe-bottom: max(8px, env(safe-area-inset-bottom));
+  --hv-safe-left: max(10px, env(safe-area-inset-left));
+  --hv-safe-right: max(10px, env(safe-area-inset-right));
 }
 
 .hv-app {
   position: relative;
   width: 100%;
-  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   pointer-events: none;
   font-family: var(--hv-font-body);
   color: var(--hv-paper);
   box-sizing: border-box;
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .hv-app *,
@@ -56,6 +65,10 @@
 
 .hv-interactive {
   pointer-events: auto;
+}
+
+.hv-label-short {
+  display: none;
 }
 
 /* Focus Ring for Keyboard & Gamepad Navigation */
@@ -150,6 +163,7 @@
   gap: 8px;
   user-select: none;
   min-height: 40px;
+  touch-action: manipulation;
 }
 
 .hv-btn > span,
@@ -212,7 +226,7 @@
 .hv-btn--sm {
   font-size: 12px;
   padding: 5px 10px;
-  min-height: 30px;
+  min-height: 32px;
   border-width: 2.5px;
   box-shadow: 3px 3px 0 var(--hv-ink);
 }
@@ -250,7 +264,7 @@
 }
 
 /* ==========================================================================
-   IN-RUN EDGE HUD (<= 12% viewport area)
+   IN-RUN EDGE HUD (Desktop & Steam Deck <= 12% viewport)
    ========================================================================== */
 
 .hv-hud {
@@ -740,49 +754,236 @@
 }
 
 /* ==========================================================================
-   MOBILE TOUCH OVERLAY (deviceType === 'touch')
+   MOBILE LANDSCAPE ULTRA-SLIM TOP HUD (<= 42px) + TWO-THUMB CONTROLS
+   ========================================================================== */
+
+.hv-mobile-hud-top {
+  display: grid;
+  grid-template-columns: auto minmax(150px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-height: 42px;
+  z-index: 20;
+}
+
+.hv-m-vitals {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hv-m-hp-box {
+  width: 120px;
+  background: var(--hv-surface-1);
+  border: 2.5px solid var(--hv-ink);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 2px 4px;
+}
+
+.hv-m-hp-track {
+  position: relative;
+  height: 15px;
+  background: var(--hv-ink);
+  overflow: hidden;
+}
+
+.hv-m-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+  color: var(--hv-paper);
+  text-shadow: 1.5px 1.5px 0 var(--hv-ink);
+  z-index: 2;
+}
+
+.hv-m-satchel {
+  background: var(--hv-surface-1);
+  border: 2.5px solid var(--hv-ink);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 3px 8px;
+  font-family: var(--hv-font-display);
+  font-size: 12px;
+  color: var(--hv-gold);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.hv-m-weapons {
+  display: flex;
+  gap: 3px;
+}
+
+.hv-m-wdot {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--hv-ink);
+  background: var(--hv-surface-0);
+  transform: skewX(-6deg);
+}
+
+.hv-m-center {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  max-width: 390px;
+  width: 100%;
+  justify-self: center;
+}
+
+.hv-m-xp-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hv-m-lvl {
+  background: var(--hv-gold);
+  color: var(--hv-ink);
+  border: 2px solid var(--hv-ink);
+  padding: 0 5px;
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+  line-height: 1.3;
+  transform: skewX(-6deg);
+  white-space: nowrap;
+}
+
+.hv-m-xp-track {
+  flex: 1;
+  height: 8px;
+  background: var(--hv-surface-0);
+  border: 2px solid var(--hv-ink);
+  transform: skewX(-6deg);
+  overflow: hidden;
+}
+
+.hv-m-wave-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: rgba(27, 26, 46, 0.9);
+  border: 2px solid var(--hv-ink);
+  box-shadow: 2px 2px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hv-m-boss-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--hv-surface-1);
+  border: 2.5px solid var(--hv-magenta);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 2px 7px;
+}
+
+.hv-m-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hv-m-top-btn {
+  min-width: 42px;
+  min-height: 38px;
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   FLOATING DYNAMIC JOYSTICK + RIGHT-THUMB DRAG-AIM FAN (deviceType === 'touch')
    ========================================================================== */
 
 .hv-touch-layer {
-  position: absolute;
+  position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 15;
 }
 
-.hv-touch-stick-zone {
+/* Left 48% invisible floating joystick surface (starts below 46px mobile top strip) */
+.hv-touch-joy-surface {
   position: absolute;
-  left: max(18px, env(safe-area-inset-left));
-  bottom: max(18px, env(safe-area-inset-bottom));
-  width: 138px;
-  height: 138px;
-  border-radius: 50%;
-  background: rgba(27, 26, 46, 0.58);
-  border: 3.5px solid var(--hv-ink);
-  box-shadow: 4px 4px 0 var(--hv-ink), inset 0 0 0 2px rgba(0, 240, 255, 0.35);
+  left: 0;
+  top: 46px;
+  bottom: 0;
+  width: 48%;
   pointer-events: auto;
   touch-action: none;
+}
+
+/* Subtle idle hint ring in bottom-left safe area */
+.hv-touch-joy-hint {
+  position: absolute;
+  left: max(28px, calc(env(safe-area-inset-left) + 22px));
+  bottom: max(26px, calc(env(safe-area-inset-bottom) + 18px));
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  border: 3px dashed rgba(0, 240, 255, 0.34);
+  background: rgba(11, 10, 20, 0.18);
   display: flex;
   align-items: center;
   justify-content: center;
+  pointer-events: none;
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: rgba(0, 240, 255, 0.45);
 }
 
-.hv-touch-stick-knob {
-  width: 54px;
-  height: 54px;
+/* Active floating joystick ring spawned at exact left-thumb touch-down */
+.hv-touch-joy-ring {
+  position: fixed;
+  width: 112px;
+  height: 112px;
+  margin-left: -56px;
+  margin-top: -56px;
   border-radius: 50%;
-  background: var(--hv-cyan);
-  border: 3px solid var(--hv-ink);
+  background: rgba(27, 26, 46, 0.46);
+  border: 3.5px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 rgba(11, 10, 20, 0.78), inset 0 0 0 2.5px rgba(0, 240, 255, 0.65);
+  pointer-events: none;
+}
+
+.hv-touch-joy-knob {
+  position: fixed;
+  width: 48px;
+  height: 48px;
+  margin-left: -24px;
+  margin-top: -24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f8f7ff 0%, #00f0ff 55%, #0099cc 100%);
+  border: 3.5px solid var(--hv-ink);
   box-shadow: 3px 3px 0 var(--hv-ink);
   pointer-events: none;
 }
 
+/* Right-thumb Action Fan container */
 .hv-touch-actions {
-  position: absolute;
-  right: max(18px, env(safe-area-inset-right));
-  bottom: max(18px, env(safe-area-inset-bottom));
-  width: 210px;
-  height: 205px;
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: 248px;
+  height: 220px;
   pointer-events: none;
 }
 
@@ -791,10 +992,10 @@
   border-radius: 50%;
   border: 3.5px solid var(--hv-ink);
   box-shadow: 4px 4px 0 var(--hv-ink);
-  background: var(--hv-surface-1);
+  background: rgba(27, 26, 46, 0.9);
   color: var(--hv-paper);
   font-family: var(--hv-font-display);
-  font-size: 12px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   display: flex;
   flex-direction: column;
@@ -803,47 +1004,155 @@
   pointer-events: auto;
   touch-action: none;
   user-select: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.hv-touch-btn-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
-.hv-touch-btn:active {
-  transform: scale(0.93);
+.hv-touch-btn--dragging {
+  border-color: var(--hv-gold);
+  box-shadow: 0 0 18px rgba(255, 230, 0, 0.65), 4px 4px 0 var(--hv-ink);
 }
 
-/* Primary Dash anchor >= 64px */
+.hv-touch-btn--cancelled {
+  border-color: var(--hv-magenta);
+  box-shadow: 0 0 18px rgba(255, 30, 110, 0.7), 4px 4px 0 var(--hv-ink);
+}
+
+.hv-touch-btn--active-buff {
+  box-shadow: 0 0 18px var(--hv-gold), 4px 4px 0 var(--hv-ink);
+}
+
+/* Giant 76px DASH anchor (bottom-right) */
 .hv-touch-btn--dash {
   right: 4px;
   bottom: 4px;
-  width: 72px;
-  height: 72px;
-  background: var(--hv-cyan);
+  width: 76px;
+  height: 76px;
+  background: radial-gradient(circle at 35% 30%, #6ef7ff 0%, #00f0ff 70%);
   color: var(--hv-ink);
   font-size: 14px;
 }
 
-/* 3 Spell arc buttons >= 52px with >= 16px gutter */
+/* 3 60px Circular Spell Arc Buttons with >= 20px clear gutters */
 .hv-touch-btn--weapon {
-  right: 96px;
+  right: 100px;
   bottom: 8px;
-  width: 58px;
-  height: 58px;
+  width: 60px;
+  height: 60px;
   border-color: var(--hv-gold);
 }
 
 .hv-touch-btn--offhand {
-  right: 84px;
-  bottom: 88px;
-  width: 58px;
-  height: 58px;
+  right: 88px;
+  bottom: 92px;
+  width: 60px;
+  height: 60px;
   border-color: var(--hv-violet);
 }
 
 .hv-touch-btn--mount {
-  right: 8px;
-  bottom: 100px;
-  width: 58px;
-  height: 58px;
+  right: 6px;
+  bottom: 104px;
+  width: 60px;
+  height: 60px;
   border-color: var(--hv-emerald);
+}
+
+/* Live drag-aim inner knob pip */
+.hv-touch-aim-nub {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--hv-gold);
+  border: 2.5px solid var(--hv-ink);
+  pointer-events: none;
+  z-index: 6;
+  box-shadow: 2px 2px 0 var(--hv-ink);
+}
+
+.hv-touch-aim-nub--cancel {
+  background: var(--hv-magenta);
+}
+
+/* Popping Cancel Zone Badge (appears ONLY while dragging an aimable spell) */
+.hv-touch-cancel-zone {
+  position: absolute;
+  right: 162px;
+  bottom: 152px;
+  min-width: 96px;
+  height: 44px;
+  padding: 0 12px;
+  background: rgba(18, 17, 32, 0.92);
+  border: 3px solid var(--hv-magenta);
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  transform: skewX(-6deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--hv-font-display);
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: var(--hv-magenta);
+  pointer-events: none;
+  z-index: 25;
+  transition: transform 90ms ease, background-color 90ms ease, color 90ms ease;
+}
+
+.hv-touch-cancel-zone--hot {
+  background: var(--hv-magenta);
+  color: var(--hv-paper);
+  transform: skewX(-6deg) scale(1.1);
+  box-shadow: 0 0 18px rgba(255, 30, 110, 0.8), 4px 4px 0 var(--hv-ink);
+}
+
+/* ==========================================================================
+   PORTRAIT ROTATE NUDGE BANNER (Non-Blocking)
+   ========================================================================== */
+
+.hv-rotate-nudge {
+  position: fixed;
+  top: var(--hv-safe-top);
+  left: var(--hv-safe-left);
+  right: var(--hv-safe-right);
+  z-index: 90;
+  background: rgba(27, 26, 46, 0.96);
+  border: 3.5px solid var(--hv-gold);
+  box-shadow: 5px 5px 0 var(--hv-ink);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.hv-rotate-icon {
+  flex-shrink: 0;
+  animation: hv-phone-tilt 1.8s ease-in-out infinite;
+}
+
+@keyframes hv-phone-tilt {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  45%,
+  65% {
+    transform: rotate(-90deg);
+  }
 }
 
 /* ==========================================================================
@@ -853,7 +1162,7 @@
 .hv-modal-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(11, 10, 20, 0.78);
+  background: rgba(11, 10, 20, 0.8);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -862,11 +1171,13 @@
   pointer-events: auto;
   z-index: 40;
   overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 .hv-modal-backdrop::before {
   content: '';
-  position: absolute;
+  position: fixed;
   inset: 0;
   pointer-events: none;
   background-image: radial-gradient(circle, rgba(0, 240, 255, 0.14) 2px, transparent 2.4px);
@@ -882,7 +1193,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
 }
 
 .hv-draft-header {
@@ -901,14 +1212,14 @@
   transform: skewX(-6deg);
   padding: 6px 24px;
   font-family: var(--hv-font-display);
-  font-size: clamp(22px, 3vw, 32px);
+  font-size: clamp(20px, 2.8vw, 30px);
   letter-spacing: 0.06em;
 }
 
 .hv-draft-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
   width: 100%;
 }
 
@@ -918,15 +1229,16 @@
   border: 4px solid var(--hv-ink);
   box-shadow: 7px 7px 0 var(--hv-ink);
   transform: skewX(-3deg);
-  padding: 16px 16px 14px;
+  padding: 15px 15px 13px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   cursor: pointer;
   text-align: left;
   color: var(--hv-paper);
   transition: transform 110ms ease, box-shadow 110ms ease, border-color 110ms ease;
   animation: hv-card-pop 220ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+  touch-action: manipulation;
 }
 
 .hv-draft-card:nth-child(2) {
@@ -969,7 +1281,7 @@
 }
 
 .hv-draft-emblem {
-  height: 82px;
+  height: 78px;
   border: 3px solid var(--hv-ink);
   background: var(--hv-surface-0);
   display: flex;
@@ -996,10 +1308,10 @@
 }
 
 .hv-draft-desc {
-  font-size: 14px;
-  line-height: 1.35;
+  font-size: 13.5px;
+  line-height: 1.32;
   color: #e4e2f8;
-  min-height: 38px;
+  min-height: 36px;
 }
 
 .hv-draft-footer {
@@ -1028,6 +1340,7 @@
 .hv-hub {
   position: absolute;
   inset: 0;
+  height: 100dvh;
   background: radial-gradient(circle at 22% 20%, #262344 0%, #151427 52%, #0b0a14 100%);
   display: flex;
   flex-direction: column;
@@ -1044,6 +1357,7 @@
   flex-wrap: wrap;
   gap: 10px;
   z-index: 2;
+  flex-shrink: 0;
 }
 
 .hv-hub-brand {
@@ -1097,6 +1411,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
 }
 
 .hv-hub-body {
@@ -1105,6 +1420,8 @@
   overflow-y: auto;
   padding: 4px 4px 8px;
   z-index: 2;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 .hv-loadout-grid {
@@ -1113,6 +1430,13 @@
   gap: 16px;
   height: 100%;
   min-height: 440px;
+}
+
+.hv-loadout-stash {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
 }
 
 .hv-paperdoll-stage {
@@ -1132,7 +1456,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 230px;
+  min-height: 220px;
+}
+
+.hv-doll-svg-wrap svg {
+  max-width: 100%;
+  max-height: 100%;
 }
 
 .hv-doll-bounce {
@@ -1161,6 +1490,8 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-height: 48px;
+  touch-action: manipulation;
   transition: transform 90ms ease, border-color 90ms ease;
 }
 
@@ -1197,6 +1528,18 @@
   font-size: 12.5px;
 }
 
+.hv-hub-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.hv-hub-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
 /* ==========================================================================
    EXTRACTION / DEATH SUMMARY SCREEN
    ========================================================================== */
@@ -1209,10 +1552,10 @@
   background: var(--hv-surface-1);
   border: 4px solid var(--hv-ink);
   box-shadow: 8px 8px 0 var(--hv-ink);
-  padding: 22px 24px;
+  padding: 20px 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .hv-summary-grid {
@@ -1228,7 +1571,7 @@
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .hv-kv-row {
@@ -1304,7 +1647,7 @@
 @keyframes hv-card-pop {
   0% {
     opacity: 0;
-    transform: skewX(-3deg) translateY(24px) scale(0.92);
+    transform: skewX(-3deg) translateY(20px) scale(0.94);
   }
   100% {
     opacity: 1;
@@ -1346,37 +1689,310 @@
 
 [data-reduced-flash='true'] .hv-wave-pill--portal,
 [data-reduced-flash='true'] .hv-satchel--pulse,
-[data-reduced-flash='true'] .hv-draft-card {
+[data-reduced-flash='true'] .hv-draft-card,
+[data-reduced-flash='true'] .hv-rotate-icon {
   animation: none !important;
 }
 
 /* ==========================================================================
-   RESPONSIVE BREAKPOINTS (Steam Deck 1280x800 & Mobile Landscape/Portrait)
+   MOBILE LANDSCAPE OPTIMIZATION (844x390, 667x375, 932x430: max-height 540px)
+   Zero clipping, 3 side-by-side Level-Up cards, 2-pane Loadout, >= 44px taps!
    ========================================================================== */
 
-@media (max-width: 960px) {
-  .hv-draft-cards {
-    grid-template-columns: 1fr;
-    gap: 12px;
+@media (max-height: 540px), (max-width: 960px) and (orientation: landscape) {
+  .hv-label-full {
+    display: none;
   }
 
+  .hv-label-short {
+    display: inline;
+  }
+
+  .hv-hub {
+    gap: 6px;
+    padding: max(6px, env(safe-area-inset-top)) var(--hv-safe-right) max(6px, env(safe-area-inset-bottom)) var(--hv-safe-left);
+  }
+
+  /* Compact single-row Hub header <= 44px */
+  .hv-hub-topbar {
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-height: 38px;
+    max-height: 44px;
+  }
+
+  .hv-hub-brand {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .hv-logo {
+    font-size: 16px;
+    padding: 3px 10px;
+    border-width: 3px;
+    box-shadow: 3px 3px 0 var(--hv-ink);
+  }
+
+  .hv-hub-tabs {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .hv-hub-tab {
+    min-height: 36px;
+    padding: 4px 10px;
+    font-size: 12px;
+    border-width: 2.5px;
+    box-shadow: 3px 3px 0 var(--hv-ink);
+  }
+
+  .hv-currencies {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .hv-currency-pill {
+    font-size: 12px;
+    padding: 4px 8px;
+    border-width: 2.5px;
+    box-shadow: 3px 3px 0 var(--hv-ink);
+  }
+
+  .hv-hub-topbar .hv-btn--gold {
+    min-height: 36px;
+    padding: 4px 11px;
+    font-size: 12px;
+  }
+
+  .hv-hub-body {
+    padding: 2px 2px 4px;
+  }
+
+  /* Clean 2-pane Loadout fitting 100% inside ~320px landscape height */
   .hv-loadout-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(250px, 41%) minmax(0, 1fr);
+    gap: 10px;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .hv-paperdoll-stage {
+    padding: 8px 10px;
+    border-width: 3px;
+    box-shadow: 4px 4px 0 var(--hv-ink);
+    gap: 4px;
+    height: 100%;
+  }
+
+  .hv-doll-svg-wrap {
+    min-height: 92px;
+    max-height: 124px;
+  }
+
+  .hv-doll-passive-box {
+    display: none;
+  }
+
+  .hv-slot-grid {
+    gap: 5px;
+  }
+
+  .hv-slot-card {
+    padding: 5px 7px;
+    min-height: 44px;
+    border-width: 2.5px;
+  }
+
+  .hv-loadout-stash {
+    height: 100%;
+    overflow-y: auto;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+    gap: 8px;
+    padding-right: 4px;
+  }
+
+  .hv-loadout-deploy-footer {
+    display: none !important;
+  }
+
+  .hv-item-card {
+    padding: 9px 11px;
+    gap: 6px;
+    border-width: 3px;
+    box-shadow: 4px 4px 0 var(--hv-ink);
+  }
+
+  .hv-item-card .hv-btn--sm {
+    min-height: 42px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+
+  .hv-item-split {
+    padding: 6px 8px;
+    font-size: 11.5px;
+  }
+
+  .hv-hub-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .hv-hub-two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  /* 3 Side-by-Side Horizontal Comic Issue Cards fitting 100% onscreen in 390px! */
+  .hv-draft-container {
+    gap: 7px;
+    max-width: 960px;
+  }
+
+  .hv-draft-header {
+    flex-direction: row;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .hv-draft-banner {
+    font-size: 16px;
+    padding: 3px 14px;
+    border-width: 3px;
+    box-shadow: 4px 4px 0 var(--hv-ink);
+  }
+
+  .hv-draft-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 10px;
+  }
+
+  .hv-draft-card {
+    padding: 8px 10px 7px;
+    gap: 5px;
+    border-width: 3px;
+    box-shadow: 4px 4px 0 var(--hv-ink);
+  }
+
+  .hv-draft-emblem {
+    height: 42px;
+    border-width: 2px;
+  }
+
+  .hv-draft-emblem svg {
+    height: 40px;
+    width: 72px;
+  }
+
+  .hv-draft-title {
+    font-size: 15px;
+  }
+
+  .hv-draft-subtitle {
+    font-size: 10px;
+  }
+
+  .hv-draft-desc {
+    font-size: 11.5px;
+    line-height: 1.24;
+    min-height: 28px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .hv-draft-footer {
+    padding-top: 5px;
+  }
+
+  .hv-draft-footer .hv-btn--sm {
+    min-height: 32px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .hv-draft-kb-hint {
+    display: none;
+  }
+
+  /* Compact Extraction Summary fitting 100% onscreen in 390px landscape */
+  .hv-summary-panel {
+    padding: 10px 14px;
+    gap: 8px;
+    border-width: 3px;
+    box-shadow: 5px 5px 0 var(--hv-ink);
   }
 
   .hv-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px;
+  }
+
+  .hv-summary-box {
+    padding: 7px 10px;
+    gap: 3px;
+    border-width: 2.5px;
+  }
+
+  .hv-kv-row {
+    font-size: 12px;
+    padding-bottom: 2px;
+  }
+
+  .hv-summary-actions .hv-btn--lg {
+    min-height: 44px;
+    padding: 8px 18px;
+    font-size: 15px;
+  }
+}
+
+/* Portrait Phone Fallback (narrow < 640px & tall > 540px) */
+@media (max-width: 640px) and (min-height: 541px) {
+  .hv-label-full {
+    display: none;
+  }
+
+  .hv-label-short {
+    display: inline;
+  }
+
+  .hv-m-weapons {
+    display: none;
+  }
+
+  .hv-m-hp-box {
+    width: 96px;
+  }
+
+  .hv-draft-cards {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .hv-loadout-grid,
+  .hv-summary-grid,
+  .hv-hub-cards-grid,
+  .hv-hub-two-col {
     grid-template-columns: 1fr;
   }
 
   .hv-hud-top {
-    grid-template-columns: minmax(170px, 230px) 1fr auto;
-    gap: 8px;
+    grid-template-columns: 1fr auto;
   }
 }
 
-@media (max-height: 760px) and (max-width: 1024px) {
-  .hv-spell-slot {
-    width: 60px;
-    height: 62px;
+/* Tablet / Narrow Desktop (between 641px and 960px, tall viewport) */
+@media (min-width: 641px) and (max-width: 960px) and (min-height: 541px) {
+  .hv-loadout-grid {
+    grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  }
+
+  .hv-hud-top {
+    grid-template-columns: minmax(175px, 230px) 1fr auto;
+    gap: 8px;
   }
 }

@@ -7,6 +7,12 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0B0A14" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="HEXVAULT" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <title>HEXVAULT</title>
     <style>
       html,
@@ -15,12 +21,16 @@
         padding: 0;
         width: 100%;
         height: 100%;
+        height: 100dvh;
         overflow: hidden;
+        overscroll-behavior: none;
         background-color: #0b0a14;
         color: #f8f7ff;
         touch-action: none;
         user-select: none;
         -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
         font-family: 'Impact', 'Arial Black', 'Trebuchet MS', system-ui, sans-serif;
       }
 
@@ -28,6 +38,7 @@
         position: relative;
         width: 100%;
         height: 100%;
+        height: 100dvh;
         overflow: hidden;
         background-color: #0b0a14;
       }

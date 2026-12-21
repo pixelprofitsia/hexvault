@@ -300,6 +300,7 @@ export class DiegeticHudRenderer {
     viewW: number,
     viewH: number,
     dt: number,
+    worldZoom = 1,
   ): void {
     const safeDt = Math.min(0.05, Math.max(0, dt));
     if (this.calloutThrottleTimer > 0) {
@@ -348,8 +349,8 @@ export class DiegeticHudRenderer {
       c.text.alpha = u > 0.72 ? (1 - u) / 0.28 : 1;
     }
 
-    // 4. Screen-Edge Comic Compass Chevrons
-    this.drawCompassChevrons(world, camX, camY, viewW, viewH);
+    // 4. Screen-Edge Comic Compass Chevrons (safe-area & zoom aware)
+    this.drawCompassChevrons(world, camX, camY, viewW, viewH, worldZoom);
   }
 
   private drawFootRing(
@@ -532,6 +533,7 @@ export class DiegeticHudRenderer {
     camY: number,
     viewW: number,
     viewH: number,
+    worldZoom: number,
   ): void {
     const g = this.compassGraphics;
     g.clear();
@@ -543,23 +545,45 @@ export class DiegeticHudRenderer {
 
     const halfW = viewW * 0.5;
     const halfH = viewH * 0.5;
-    const margin = 46;
+    const isCompact = viewH < 560 || viewW < 960;
+
+    // Safe-area aware inset margins so iPhone Dynamic Island (59px landscape), notches, and top HUD never overlap pointers
+    const isMobileLandscape = isCompact && viewW > viewH;
+    const marginLeft = isMobileLandscape ? 58 : isCompact ? 38 : 46;
+    const marginRight = isMobileLandscape ? 58 : isCompact ? 38 : 46;
+    const marginTop = isCompact ? 62 : 52;
+    const marginBottom = isCompact ? 46 : 44;
+
+    const minX = marginLeft;
+    const maxX = Math.max(minX + 20, viewW - marginRight);
+    const minY = marginTop;
+    const maxY = Math.max(minY + 20, viewH - marginBottom);
+
     let labelIdx = 0;
 
     const drawTarget = (tx: number, ty: number, color: number, tag: string): void => {
-      const sx = tx - camX + halfW;
-      const sy = ty - camY + halfH;
-      // Only show edge chevron when off-screen
-      if (sx >= 24 && sx <= viewW - 24 && sy >= 24 && sy <= viewH - 24) return;
+      const sx = (tx - camX) * worldZoom + halfW;
+      const sy = (ty - camY) * worldZoom + halfH;
+      // Only show edge chevron when target lies outside the safe viewport frame
+      if (sx >= minX - 10 && sx <= maxX + 10 && sy >= minY - 10 && sy <= maxY + 10) return;
 
       const dx = sx - halfW;
       const dy = sy - halfH;
       const angle = Math.atan2(dy, dx);
-      const maxX = Math.max(20, halfW - margin);
-      const maxY = Math.max(20, halfH - margin);
-      const scaleX = Math.abs(dx) > 0.001 ? maxX / Math.abs(dx) : Infinity;
-      const scaleY = Math.abs(dy) > 0.001 ? maxY / Math.abs(dy) : Infinity;
-      const t = Math.min(scaleX, scaleY);
+
+      const scaleX =
+        dx > 0.001
+          ? (maxX - halfW) / dx
+          : dx < -0.001
+            ? (minX - halfW) / dx
+            : Infinity;
+      const scaleY =
+        dy > 0.001
+          ? (maxY - halfH) / dy
+          : dy < -0.001
+            ? (minY - halfH) / dy
+            : Infinity;
+      const t = Math.max(0, Math.min(scaleX, scaleY));
       const ex = halfW + dx * t;
       const ey = halfH + dy * t;
 

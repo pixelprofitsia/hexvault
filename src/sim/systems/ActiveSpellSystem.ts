@@ -9,8 +9,17 @@ const SPELL_BUFFER_SEC = 0.12; // 7 ticks @ 60 Hz
 
 export class ActiveSpellSystem {
   private weaponBuffer = 0;
+  private weaponBufHasAim = false;
+  private weaponBufAimAngle = 0;
+
   private offhandBuffer = 0;
+  private offhandBufHasAim = false;
+  private offhandBufAimAngle = 0;
+
   private mountBuffer = 0;
+  private mountBufHasAim = false;
+  private mountBufAimAngle = 0;
+
   private trampleHitTickTimer = 0;
   private phaseNeedleTimer = 0;
   /** Zero-GC per-tick trample hit cooldown map (enemy slot -> remaining cooldown). */
@@ -18,8 +27,14 @@ export class ActiveSpellSystem {
 
   reset(): void {
     this.weaponBuffer = 0;
+    this.weaponBufHasAim = false;
+    this.weaponBufAimAngle = 0;
     this.offhandBuffer = 0;
+    this.offhandBufHasAim = false;
+    this.offhandBufAimAngle = 0;
     this.mountBuffer = 0;
+    this.mountBufHasAim = false;
+    this.mountBufAimAngle = 0;
     this.trampleHitTickTimer = 0;
     this.phaseNeedleTimer = 0;
     this.trampleCooldownBySlot.fill(0);
@@ -84,15 +99,35 @@ export class ActiveSpellSystem {
     // Refresh cooldown max cleanly if player upgraded active_cdr passive
     this.refreshMaxCooldowns(ctx);
 
-    // 2. Input buffers (120ms)
-    if (input.weaponActivePressed) this.weaponBuffer = SPELL_BUFFER_SEC;
-    else if (this.weaponBuffer > 0) this.weaponBuffer = Math.max(0, this.weaponBuffer - dt);
+    // 2. Input buffers (120ms) preserving explicit touch/manual drag-aim vectors across buffered frames
+    const capturedAim = this.extractExplicitAimAngle(player, input);
 
-    if (input.offhandActivePressed) this.offhandBuffer = SPELL_BUFFER_SEC;
-    else if (this.offhandBuffer > 0) this.offhandBuffer = Math.max(0, this.offhandBuffer - dt);
+    if (input.weaponActivePressed) {
+      this.weaponBuffer = SPELL_BUFFER_SEC;
+      this.weaponBufHasAim = capturedAim !== null;
+      if (capturedAim !== null) this.weaponBufAimAngle = capturedAim;
+    } else if (this.weaponBuffer > 0) {
+      this.weaponBuffer = Math.max(0, this.weaponBuffer - dt);
+      if (this.weaponBuffer <= 0) this.weaponBufHasAim = false;
+    }
 
-    if (input.mountActivePressed) this.mountBuffer = SPELL_BUFFER_SEC;
-    else if (this.mountBuffer > 0) this.mountBuffer = Math.max(0, this.mountBuffer - dt);
+    if (input.offhandActivePressed) {
+      this.offhandBuffer = SPELL_BUFFER_SEC;
+      this.offhandBufHasAim = capturedAim !== null;
+      if (capturedAim !== null) this.offhandBufAimAngle = capturedAim;
+    } else if (this.offhandBuffer > 0) {
+      this.offhandBuffer = Math.max(0, this.offhandBuffer - dt);
+      if (this.offhandBuffer <= 0) this.offhandBufHasAim = false;
+    }
+
+    if (input.mountActivePressed) {
+      this.mountBuffer = SPELL_BUFFER_SEC;
+      this.mountBufHasAim = capturedAim !== null;
+      if (capturedAim !== null) this.mountBufAimAngle = capturedAim;
+    } else if (this.mountBuffer > 0) {
+      this.mountBuffer = Math.max(0, this.mountBuffer - dt);
+      if (this.mountBuffer <= 0) this.mountBufHasAim = false;
+    }
 
     // Optional Auto-Cast Assist for chill / one-handed mobile play
     const hasNearbyThreat =
@@ -102,8 +137,11 @@ export class ActiveSpellSystem {
     if ((this.weaponBuffer > 0 || hasNearbyThreat) && player.spells.weapon.cooldownRemaining <= 0) {
       const gear = getGearDef(player.equippedGear.weapon);
       if (gear?.activeSpell) {
+        const useAim = this.weaponBuffer > 0 && this.weaponBufHasAim;
+        const aimAngle = useAim ? this.weaponBufAimAngle : undefined;
         this.weaponBuffer = 0;
-        this.castSpell(ctx, gear.activeSpell, player.spells.weapon);
+        this.weaponBufHasAim = false;
+        this.castSpell(ctx, gear.activeSpell, player.spells.weapon, aimAngle);
       }
     }
 
@@ -111,8 +149,11 @@ export class ActiveSpellSystem {
     if ((this.offhandBuffer > 0 || hasNearbyThreat) && player.spells.offhand.cooldownRemaining <= 0) {
       const gear = getGearDef(player.equippedGear.offhand);
       if (gear?.activeSpell) {
+        const useAim = this.offhandBuffer > 0 && this.offhandBufHasAim;
+        const aimAngle = useAim ? this.offhandBufAimAngle : undefined;
         this.offhandBuffer = 0;
-        this.castSpell(ctx, gear.activeSpell, player.spells.offhand);
+        this.offhandBufHasAim = false;
+        this.castSpell(ctx, gear.activeSpell, player.spells.offhand, aimAngle);
       }
     }
 
@@ -124,8 +165,11 @@ export class ActiveSpellSystem {
     ) {
       const gear = getGearDef(player.equippedGear.mount);
       if (gear?.activeSpell) {
+        const useAim = this.mountBuffer > 0 && this.mountBufHasAim;
+        const aimAngle = useAim ? this.mountBufAimAngle : undefined;
         this.mountBuffer = 0;
-        this.castSpell(ctx, gear.activeSpell, player.spells.mount);
+        this.mountBufHasAim = false;
+        this.castSpell(ctx, gear.activeSpell, player.spells.mount, aimAngle);
       }
     }
 
@@ -164,18 +208,36 @@ export class ActiveSpellSystem {
     return Math.round(32 * coeff * p.damageMult * levelScale);
   }
 
+  private extractExplicitAimAngle(player: PlayerState, input: InputFrame): number | null {
+    if (!input.hasManualAim) return null;
+    // Touch drag-aim release ALWAYS overrides autoAimLocked for that cast
+    if (player.autoAimLocked && input.deviceType !== 'touch') return null;
+
+    if (Math.hypot(input.aimDirX, input.aimDirY) > 0.1) {
+      return Math.atan2(input.aimDirY, input.aimDirX);
+    }
+    const dx = input.aimWorldX - player.x;
+    const dy = input.aimWorldY - player.y;
+    if (dx * dx + dy * dy > 4) {
+      return Math.atan2(dy, dx);
+    }
+    return null;
+  }
+
   private castSpell(
     ctx: CombatContext,
     def: ActiveSpellDef,
     slotState: ActiveSpellSlotState,
+    overrideAimAngle?: number,
   ): void {
     const player = ctx.player;
     slotState.cooldownRemaining = slotState.cooldownMax;
     slotState.activeDuration = def.durationSec ?? 0;
     slotState.activeRemaining = def.durationSec ?? 0;
 
-    const dirX = Math.cos(player.aimAngle);
-    const dirY = Math.sin(player.aimAngle);
+    const castAngle = overrideAimAngle ?? player.aimAngle;
+    const dirX = Math.cos(castAngle);
+    const dirY = Math.sin(castAngle);
     const dmg = this.computeLiveDamage(ctx, def.damageCoeff);
 
     ctx.events.emit({
@@ -191,10 +253,10 @@ export class ActiveSpellSystem {
 
     switch (def.behaviorType) {
       case 'cleave_wave':
-        this.executeCleaveWave(ctx, def, dmg, dirX, dirY);
+        this.executeCleaveWave(ctx, def, dmg, castAngle, dirX, dirY);
         break;
       case 'fan_burst':
-        this.executeFanBurst(ctx, def, dmg);
+        this.executeFanBurst(ctx, def, dmg, castAngle);
         break;
       case 'projectile_erase_nova':
         this.executeProjectileEraseNova(ctx, def, dmg);
@@ -204,7 +266,7 @@ export class ActiveSpellSystem {
         break;
       case 'trample_surge':
       case 'phase_glide':
-        this.startMountSurge(ctx, def);
+        this.startMountSurge(ctx, def, castAngle, overrideAimAngle !== undefined);
         break;
     }
   }
@@ -213,6 +275,7 @@ export class ActiveSpellSystem {
     ctx: CombatContext,
     def: ActiveSpellDef,
     dmg: number,
+    castAngle: number,
     dirX: number,
     dirY: number,
   ): void {
@@ -230,7 +293,7 @@ export class ActiveSpellSystem {
     p.prevY = p.y;
     p.vx = dirX * 420;
     p.vy = dirY * 420;
-    p.angle = player.aimAngle;
+    p.angle = castAngle;
     p.radius = range * 0.52;
     p.arcRadians = ((def.params.arcDeg ?? 115) * Math.PI) / 180;
     p.damage = Math.round(dmg * 1.45);
@@ -244,7 +307,12 @@ export class ActiveSpellSystem {
     p.accentColor = '#FFE600';
   }
 
-  private executeFanBurst(ctx: CombatContext, def: ActiveSpellDef, dmg: number): void {
+  private executeFanBurst(
+    ctx: CombatContext,
+    def: ActiveSpellDef,
+    dmg: number,
+    castAngle: number,
+  ): void {
     const player = ctx.player;
     const count = Math.round(def.params.shots ?? def.params.count ?? 8);
     const spreadRad = ((def.params.spreadDeg ?? 48) * Math.PI) / 180;
@@ -257,7 +325,7 @@ export class ActiveSpellSystem {
       const p = ctx.pools.projectiles.acquire();
       if (!p) break;
       const frac = count > 1 ? i / (count - 1) - 0.5 : 0;
-      const ang = player.aimAngle + frac * spreadRad;
+      const ang = castAngle + frac * spreadRad;
       p.friendly = true;
       p.kind = 'bolt';
       p.sourceId = def.id;
@@ -388,7 +456,12 @@ export class ActiveSpellSystem {
     h.color = def.accentColor;
   }
 
-  private startMountSurge(ctx: CombatContext, def: ActiveSpellDef): void {
+  private startMountSurge(
+    ctx: CombatContext,
+    def: ActiveSpellDef,
+    castAngle: number,
+    hasExplicitAim: boolean,
+  ): void {
     const player = ctx.player;
     const dur = def.durationSec ?? 3.5;
     player.mountDuration = dur;
@@ -397,6 +470,15 @@ export class ActiveSpellSystem {
     player.isVaulting = true;
     this.trampleCooldownBySlot.fill(0);
     this.phaseNeedleTimer = 0.08;
+
+    // If Mount button was drag-aimed on mobile (or aimed cast), snap facing & launch impulse along dragged vector!
+    if (hasExplicitAim) {
+      player.facingAngle = castAngle;
+      player.aimAngle = castAngle;
+      const launchSpeed = player.moveSpeed * (def.behaviorType === 'phase_glide' ? 1.65 : 1.6);
+      player.vx = Math.cos(castAngle) * launchSpeed;
+      player.vy = Math.sin(castAngle) * launchSpeed;
+    }
 
     ctx.events.emit({
       type: 'callout',
