@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FIXED_DT } from '@engine/GameLoop';
+import { screenDirToWorldDir, worldToIsoX, worldToIsoY } from '@engine/IsoProjection';
 import { InputManager } from '@input/InputManager';
 import { TouchAdapter, type CancelRectLike } from '@input/TouchAdapter';
 import { createDefaultSave } from '@sim/meta/SaveSchema';
@@ -173,8 +174,8 @@ describe('v0.2.0 Mobile Landscape Two-Thumb Touch Controls', () => {
     expect(frame.hasDashAim).toBe(false);
   });
 
-  it('integrates with InputManager + headless SimWorld: drag-dash UP while moving RIGHT, and drag-aimed spell overrides autoAimLocked then resumes Smart Auto-Target', () => {
-    // 1. Directional drag-dash UP while left joystick moves RIGHT
+  it('integrates with InputManager + headless SimWorld in 2:1 isometric basis: drag-dash screen-UP while moving screen-RIGHT, and drag-aimed spell fires screen-LEFT then resumes Smart Auto-Target', () => {
+    // 1. Directional drag-dash screen-UP (0, -1) while left joystick moves screen-RIGHT (1, 0)
     const inputMgr = new InputManager({ initialDeviceType: 'touch' });
     inputMgr.setForcedTouchMode(true);
     expect(inputMgr.getDeviceType()).toBe('touch');
@@ -189,80 +190,93 @@ describe('v0.2.0 Mobile Landscape Two-Thumb Touch Controls', () => {
     const startX = world.player.x;
     const startY = world.player.y;
 
-    // Hold left joystick RIGHT (pointerId=1) + drag Dash UP (pointerId=2) and release
+    const expectedScreenUpWorld = screenDirToWorldDir(0, -1);
+    const expectedScreenRightWorld = screenDirToWorldDir(1, 0);
+
+    // Hold left joystick screen-RIGHT (pointerId=1) + drag Dash screen-UP (pointerId=2) and release
     inputMgr.touch.onJoystickPointerDown(1, 120, 250);
-    inputMgr.touch.onJoystickPointerMove(1, 200, 250); // moveX = +1
+    inputMgr.touch.onJoystickPointerMove(1, 200, 250); // screen RIGHT (1, 0)
     inputMgr.touch.onActionPointerDown('dash', 2, 760, 300);
-    inputMgr.touch.onActionPointerMove(2, 760, 230); // drag straight UP (0, -1)
+    inputMgr.touch.onActionPointerMove(2, 760, 230); // drag straight screen-UP (0, -1)
     expect(inputMgr.getTouchAimPreview().active).toBe(true);
     expect(inputMgr.getTouchAimPreview().slot).toBe('dash');
     inputMgr.touch.onActionPointerUp(2);
 
-    // Step across the 155ms dash travel (~10 ticks) while joystick keeps pulling RIGHT
+    // Step across the 155ms dash travel (~10 ticks) while joystick keeps pulling screen-RIGHT
     for (let t = 0; t < 10; t++) {
       const frame = inputMgr.sample(world.player.x, world.player.y);
       if (t === 0) {
         expect(frame.dashPressed).toBe(true);
         expect(frame.hasDashAim).toBe(true);
-        expect(frame.dashDirY).toBeCloseTo(-1, 3);
-        expect(frame.moveX).toBeCloseTo(1, 3);
+        expect(frame.dashDirX).toBeCloseTo(expectedScreenUpWorld.x, 3);
+        expect(frame.dashDirY).toBeCloseTo(expectedScreenUpWorld.y, 3);
+        expect(frame.moveX).toBeCloseTo(expectedScreenRightWorld.x, 3);
+        expect(frame.moveY).toBeCloseTo(expectedScreenRightWorld.y, 3);
       }
       world.step(FIXED_DT, frame);
       world.events.drain();
     }
 
-    // Player dashed sharply UP despite left joystick holding RIGHT!
+    // Hero moved straight UP on screen in 2:1 isometric projection despite joystick holding RIGHT!
     const deltaX = world.player.x - startX;
     const deltaY = world.player.y - startY;
-    expect(deltaY).toBeLessThan(-130);
-    expect(Math.abs(deltaX)).toBeLessThan(35);
+    expect(worldToIsoY(deltaX, deltaY)).toBeLessThan(-80);
+    expect(Math.abs(worldToIsoX(deltaX, deltaY))).toBeLessThan(25);
 
     // Release joystick before testing spell drag-aim override
     inputMgr.touch.onJoystickPointerUp(1);
 
-    // 2. Drag-aimed Offhand spell overrides autoAimLocked=true, then resumes Smart Auto-Target next tick
+    // 2. Drag-aimed Offhand spell overrides autoAimLocked=true straight screen-LEFT, then resumes Smart Auto-Target
     (world.player as { autoAimLocked: boolean }).autoAimLocked = true;
 
-    // Place a high-HP target directly EAST (+X) of player
+    // Place a high-HP target directly screen-RIGHT of player (+135, -135 -> isoX > 0, isoY = 0)
     world.debugSpawnEnemies(1, 'shielder');
-    const eastEnemy = world.enemies.find((e) => e.active && e.role === 'shielder')!;
-    eastEnemy.x = world.player.x + 190;
-    eastEnemy.y = world.player.y;
-    eastEnemy.hp = 5000;
-    eastEnemy.maxHp = 5000;
+    const rightEnemy = world.enemies.find((e) => e.active && e.role === 'shielder')!;
+    rightEnemy.x = world.player.x + 135;
+    rightEnemy.y = world.player.y - 135;
+    rightEnemy.hp = 5000;
+    rightEnemy.maxHp = 5000;
 
-    // Step 1 idle tick so Smart Auto-Target locks aim EAST (~0 rad)
+    // Step 1 idle tick so Smart Auto-Target locks aim screen-RIGHT
     world.step(FIXED_DT, inputMgr.sample(world.player.x, world.player.y));
     world.events.drain();
-    expect(Math.cos(world.player.aimAngle)).toBeGreaterThan(0.9);
+    expect(worldToIsoX(Math.cos(world.player.aimAngle), Math.sin(world.player.aimAngle))).toBeGreaterThan(
+      0.8,
+    );
 
-    // Now drag Offhand (Vortex Lantern Gravity Well) straight WEST (-1, 0) and release!
+    // Now drag Offhand (Vortex Lantern Gravity Well) straight screen-LEFT (-1, 0) and release!
     inputMgr.touch.onActionPointerDown('offhand', 3, 720, 220);
-    inputMgr.touch.onActionPointerMove(3, 650, 220); // dx = -70 -> straight WEST
+    inputMgr.touch.onActionPointerMove(3, 650, 220); // dx = -70 -> straight screen-LEFT
     inputMgr.touch.onActionPointerUp(3);
 
     const castFrame = inputMgr.sample(world.player.x, world.player.y);
+    const expectedScreenLeftWorld = screenDirToWorldDir(-1, 0);
     expect(castFrame.deviceType).toBe('touch');
     expect(castFrame.offhandActivePressed).toBe(true);
     expect(castFrame.hasManualAim).toBe(true);
-    expect(castFrame.aimDirX).toBeCloseTo(-1, 3);
+    expect(castFrame.aimDirX).toBeCloseTo(expectedScreenLeftWorld.x, 3);
+    expect(castFrame.aimDirY).toBeCloseTo(expectedScreenLeftWorld.y, 3);
 
     world.step(FIXED_DT, castFrame);
     world.events.drain();
 
-    // Gravity well projected WEST of player despite autoAimLocked=true and EAST enemy!
+    // Gravity well projected straight screen-LEFT of player despite autoAimLocked=true & screen-RIGHT enemy!
     const well = world.hazards.find((h) => h.active && h.kind === 'gravity_well');
     expect(well).toBeDefined();
-    expect(well!.x).toBeLessThan(world.player.x - 100);
-    expect(Math.cos(world.player.aimAngle)).toBeLessThan(-0.9);
+    const wellDx = well!.x - world.player.x;
+    const wellDy = well!.y - world.player.y;
+    expect(worldToIsoX(wellDx, wellDy)).toBeLessThan(-100);
+    expect(Math.abs(worldToIsoY(wellDx, wellDy))).toBeLessThan(12);
 
-    // On the very next tick (no manual touch drag), Smart Auto-Target resumes toward EAST enemy!
-    eastEnemy.x = world.player.x + 190;
-    eastEnemy.y = world.player.y;
+    // On the very next tick (no manual touch drag), Smart Auto-Target resumes toward screen-RIGHT enemy!
+    rightEnemy.x = world.player.x + 135;
+    rightEnemy.y = world.player.y - 135;
     const nextFrame = inputMgr.sample(world.player.x, world.player.y);
     expect(nextFrame.hasManualAim).toBe(false);
     world.step(FIXED_DT, nextFrame);
     world.events.drain();
-    expect(Math.cos(world.player.aimAngle)).toBeGreaterThan(0.9);
+    expect(worldToIsoX(Math.cos(world.player.aimAngle), Math.sin(world.player.aimAngle))).toBeGreaterThan(
+      0.8,
+    );
   });
 });

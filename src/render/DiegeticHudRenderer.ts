@@ -1,3 +1,10 @@
+import {
+  ISO_ELLIPSE_RX,
+  ISO_ELLIPSE_RY,
+  worldAngleToIsoAngle,
+  worldToIsoX,
+  worldToIsoY,
+} from '@engine/IsoProjection';
 import type { VisualSettings } from '@sim/meta/SaveSchema';
 import type { ISimWorld, PlayerState } from '@sim/types';
 import { Container, Graphics, Text } from 'pixi.js';
@@ -382,37 +389,43 @@ export class DiegeticHudRenderer {
     this.prevMountCd = mCd;
     this.mountReadyFlash = Math.max(0, this.mountReadyFlash - dt);
 
-    // Subtle persistent exact hurtbox anchor (12u radius) so player never loses dodge center
-    g.circle(px, py, player.hurtboxRadius)
-      .stroke({ width: 2.2, color: COMIC_PALETTE.inkNum, alpha: 0.45 });
-    g.circle(px, py, player.hurtboxRadius - 1)
-      .stroke({ width: 1.2, color: COMIC_PALETTE.paperWhiteNum, alpha: 0.48 });
+    // Subtle persistent exact hurtbox anchor (2:1 isometric ellipse matching 12u circular hurtbox!)
+    const hrx = player.hurtboxRadius * ISO_ELLIPSE_RX;
+    const hry = player.hurtboxRadius * ISO_ELLIPSE_RY;
+    g.ellipse(px, py, hrx, hry)
+      .stroke({ width: 2.2, color: COMIC_PALETTE.inkNum, alpha: 0.48 });
+    g.ellipse(px, py, Math.max(2, hrx - 1), Math.max(1, hry - 0.6))
+      .stroke({ width: 1.2, color: COMIC_PALETTE.paperWhiteNum, alpha: 0.52 });
 
-    // Compact aim-direction chevron pip outside hurtbox (reads cleanly in both auto & cursor aim)
-    const aimCos = Math.cos(player.aimAngle);
-    const aimSin = Math.sin(player.aimAngle);
+    // Compact aim-direction chevron pip along isometric aim angle outside foot ellipse
+    const isoAimAngle = worldAngleToIsoAngle(player.aimAngle);
+    const aimCos = Math.cos(isoAimAngle);
+    const aimSin = Math.sin(isoAimAngle);
     const aimPerpX = -aimSin;
     const aimPerpY = aimCos;
-    const tipR = 25;
-    const baseR = 19;
+    const tipX = px + aimCos * 30;
+    const tipY = py + aimSin * 18;
+    const baseX = px + aimCos * 22;
+    const baseY = py + aimSin * 13;
     g.poly(
       [
-        px + aimCos * tipR,
-        py + aimSin * tipR,
-        px + aimCos * baseR + aimPerpX * 4.5,
-        py + aimSin * baseR + aimPerpY * 4.5,
-        px + aimCos * baseR - aimPerpX * 4.5,
-        py + aimSin * baseR - aimPerpY * 4.5,
+        tipX,
+        tipY,
+        baseX + aimPerpX * 4.5,
+        baseY + aimPerpY * 4.5,
+        baseX - aimPerpX * 4.5,
+        baseY - aimPerpY * 4.5,
       ],
       true,
     )
-      .fill({ color: player.autoAimLocked ? COMIC_PALETTE.goldNum : COMIC_PALETTE.cyanNum, alpha: 0.9 })
+      .fill({ color: player.autoAimLocked ? COMIC_PALETTE.goldNum : COMIC_PALETTE.cyanNum, alpha: 0.92 })
       .stroke({ width: 1.8, color: COMIC_PALETTE.inkNum, alpha: 0.9 });
 
-    // Bottom Inner Arc: Dash Charge Segments (Cyan #00F0FF)
-    const dashR = 29;
+    // Bottom Inner 2:1 Elliptical Arc: Dash Charge Segments (Cyan #00F0FF)
+    const dashRx = 33;
+    const dashRy = 18;
     const maxCharges = Math.max(1, player.maxDashCharges);
-    const totalSpan = 1.65; // radians centered at bottom (PI/2)
+    const totalSpan = 1.65;
     const gap = 0.14;
     const segSpan = (totalSpan - gap * (maxCharges - 1)) / maxCharges;
     const baseStart = Math.PI / 2 - totalSpan / 2;
@@ -420,10 +433,8 @@ export class DiegeticHudRenderer {
     for (let i = 0; i < maxCharges; i++) {
       const a0 = baseStart + i * (segSpan + gap);
       const a1 = a0 + segSpan;
-      // Dark ink track
-      g.moveTo(px + Math.cos(a0) * dashR, py + Math.sin(a0) * dashR)
-        .arc(px, py, dashR, a0, a1)
-        .stroke({ width: 5.5, color: COMIC_PALETTE.inkNum, alpha: 0.72, cap: 'round' });
+      this.traceEllipseArc(g, px, py, dashRx, dashRy, a0, a1, 12);
+      g.stroke({ width: 5.5, color: COMIC_PALETTE.inkNum, alpha: 0.72, cap: 'round' });
 
       let fillFrac = 0;
       if (i < player.dashCharges) {
@@ -440,24 +451,25 @@ export class DiegeticHudRenderer {
           this.dashReadyFlash > 0 && i === player.dashCharges - 1
             ? COMIC_PALETTE.paperWhiteNum
             : COMIC_PALETTE.cyanNum;
-        g.moveTo(px + Math.cos(a0) * dashR, py + Math.sin(a0) * dashR)
-          .arc(px, py, dashR, a0, fa1)
-          .stroke({
-            width: 3,
-            color,
-            alpha: fillFrac >= 1 ? 0.95 : 0.45,
-            cap: 'round',
-          });
+        this.traceEllipseArc(g, px, py, dashRx, dashRy, a0, fa1, 12);
+        g.stroke({
+          width: 3,
+          color,
+          alpha: fillFrac >= 1 ? 0.95 : 0.45,
+          cap: 'round',
+        });
       }
     }
 
-    // Outer 3 Active Spell Micro-Arcs (Weapon left-top, Offhand top, Mount right-top)
-    const spellR = 36;
+    // Outer 3 Active Spell Micro-Arcs on 2:1 Foot Ellipse (Weapon left-top, Offhand top, Mount right-top)
+    const spellRx = 42;
+    const spellRy = 23;
     this.drawSpellMicroArc(
       g,
       px,
       py,
-      spellR,
+      spellRx,
+      spellRy,
       Math.PI * 0.94,
       Math.PI * 1.24,
       player.spells.weapon,
@@ -468,7 +480,8 @@ export class DiegeticHudRenderer {
       g,
       px,
       py,
-      spellR,
+      spellRx,
+      spellRy,
       Math.PI * 1.35,
       Math.PI * 1.65,
       player.spells.offhand,
@@ -479,7 +492,8 @@ export class DiegeticHudRenderer {
       g,
       px,
       py,
-      spellR,
+      spellRx,
+      spellRy,
       Math.PI * 1.76,
       Math.PI * 2.06,
       player.spells.mount,
@@ -488,21 +502,39 @@ export class DiegeticHudRenderer {
     );
   }
 
+  private traceEllipseArc(
+    g: Graphics,
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    a0: number,
+    a1: number,
+    steps = 12,
+  ): void {
+    for (let i = 0; i <= steps; i++) {
+      const a = a0 + ((a1 - a0) * i) / steps;
+      const x = cx + Math.cos(a) * rx;
+      const y = cy + Math.sin(a) * ry;
+      if (i === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+  }
+
   private drawSpellMicroArc(
     g: Graphics,
     px: number,
     py: number,
-    r: number,
+    rx: number,
+    ry: number,
     a0: number,
     a1: number,
     spell: PlayerState['spells']['weapon'],
     color: number,
     readyFlash: number,
   ): void {
-    // Ink backing
-    g.moveTo(px + Math.cos(a0) * r, py + Math.sin(a0) * r)
-      .arc(px, py, r, a0, a1)
-      .stroke({ width: 5, color: COMIC_PALETTE.inkNum, alpha: 0.65, cap: 'round' });
+    this.traceEllipseArc(g, px, py, rx, ry, a0, a1, 10);
+    g.stroke({ width: 5, color: COMIC_PALETTE.inkNum, alpha: 0.65, cap: 'round' });
 
     const isActive = spell.activeRemaining > 0 && spell.activeDuration > 0;
     const isReady = spell.cooldownRemaining <= 0.01;
@@ -516,14 +548,13 @@ export class DiegeticHudRenderer {
       const endA = a0 + (a1 - a0) * ratio;
       const strokeColor =
         readyFlash > 0 || isActive ? COMIC_PALETTE.paperWhiteNum : color;
-      g.moveTo(px + Math.cos(a0) * r, py + Math.sin(a0) * r)
-        .arc(px, py, r, a0, endA)
-        .stroke({
-          width: isActive ? 3.8 : 2.6,
-          color: strokeColor,
-          alpha: isReady || isActive ? 0.94 : 0.42,
-          cap: 'round',
-        });
+      this.traceEllipseArc(g, px, py, rx, ry, a0, endA, 10);
+      g.stroke({
+        width: isActive ? 3.8 : 2.6,
+        color: strokeColor,
+        alpha: isReady || isActive ? 0.94 : 0.42,
+        cap: 'round',
+      });
     }
   }
 
@@ -561,9 +592,11 @@ export class DiegeticHudRenderer {
 
     let labelIdx = 0;
 
-    const drawTarget = (tx: number, ty: number, color: number, tag: string): void => {
-      const sx = (tx - camX) * worldZoom + halfW;
-      const sy = (ty - camY) * worldZoom + halfH;
+    const drawTarget = (wx: number, wy: number, color: number, tag: string): void => {
+      const ix = worldToIsoX(wx, wy);
+      const iy = worldToIsoY(wx, wy);
+      const sx = (ix - camX) * worldZoom + halfW;
+      const sy = (iy - camY) * worldZoom + halfH;
       // Only show edge chevron when target lies outside the safe viewport frame
       if (sx >= minX - 10 && sx <= maxX + 10 && sy >= minY - 10 && sy <= maxY + 10) return;
 

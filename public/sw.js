@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hexvault-v0.3.2';
+const CACHE_NAME = 'hexvault-v0.4.0';
 
 const PRECACHE_URLS = [
   './',

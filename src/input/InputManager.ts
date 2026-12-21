@@ -1,3 +1,4 @@
+import { screenDirToWorldDir } from '@engine/IsoProjection';
 import { GamepadAdapter } from './GamepadAdapter';
 import { TouchAdapter } from './TouchAdapter';
 import {
@@ -61,8 +62,13 @@ export class InputManager {
   private mouseClientX = 0;
   private mouseClientY = 0;
   private hasMousePosition = false;
-  private lastAimDirX = 1;
-  private lastAimDirY = 0;
+  private lastAimDirX = Math.SQRT1_2;
+  private lastAimDirY = -Math.SQRT1_2;
+
+  // Reusable zero-alloc scratch vectors for 2:1 isometric screen->world projection
+  private readonly tmpMoveWorld = { x: 0, y: 0 };
+  private readonly tmpAimWorld = { x: 0, y: 0 };
+  private readonly tmpDashWorld = { x: 0, y: 0 };
 
   // Edge-triggered KB+M action latches
   private dashQueued = false;
@@ -227,7 +233,7 @@ export class InputManager {
       this.deviceType = 'gamepad';
     }
 
-    // 1. Movement vector: Keyboard + Gamepad + Touch (clamped to unit circle)
+    // 1. Movement vector: screen-space (WASD / Gamepad L-Stick / Touch Joystick) -> 2:1 Iso world basis
     const kbMoveX =
       (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight') ? 1 : 0) -
       (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft') ? 1 : 0);
@@ -235,21 +241,29 @@ export class InputManager {
       (this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown') ? 1 : 0) -
       (this.heldKeys.has('KeyW') || this.heldKeys.has('ArrowUp') ? 1 : 0);
 
-    let moveX = kbMoveX;
-    let moveY = kbMoveY;
+    let screenMoveX = 0;
+    let screenMoveY = 0;
     if (kbMoveX !== 0 || kbMoveY !== 0) {
       const len = Math.hypot(kbMoveX, kbMoveY);
-      moveX = kbMoveX / len;
-      moveY = kbMoveY / len;
+      screenMoveX = kbMoveX / len;
+      screenMoveY = kbMoveY / len;
     } else if (pad.moveX !== 0 || pad.moveY !== 0) {
-      moveX = pad.moveX;
-      moveY = pad.moveY;
+      screenMoveX = pad.moveX;
+      screenMoveY = pad.moveY;
     } else if (touchState.moveX !== 0 || touchState.moveY !== 0) {
-      moveX = touchState.moveX;
-      moveY = touchState.moveY;
+      screenMoveX = touchState.moveX;
+      screenMoveY = touchState.moveY;
     }
 
-    // 2. Aiming: Touch drag-aim spell release -> Right stick -> Cursor world aim -> Auto-aim
+    let moveX = 0;
+    let moveY = 0;
+    if (screenMoveX !== 0 || screenMoveY !== 0) {
+      const wMove = screenDirToWorldDir(screenMoveX, screenMoveY, this.tmpMoveWorld);
+      moveX = wMove.x;
+      moveY = wMove.y;
+    }
+
+    // 2. Aiming: Touch drag-aim spell release (iso-mapped) -> Right stick (iso-mapped) -> Cursor world aim -> Auto-aim
     let aimWorldX = playerWorldX + this.lastAimDirX * 160;
     let aimWorldY = playerWorldY + this.lastAimDirY * 160;
     let aimDirX = this.lastAimDirX;
@@ -257,22 +271,35 @@ export class InputManager {
     let hasManualAim = false;
 
     if (touchState.hasSpellAim) {
-      aimDirX = touchState.spellAimDirX;
-      aimDirY = touchState.spellAimDirY;
+      const wAim = screenDirToWorldDir(
+        touchState.spellAimDirX,
+        touchState.spellAimDirY,
+        this.tmpAimWorld,
+      );
+      const aLen = Math.hypot(wAim.x, wAim.y);
+      if (aLen > 0.001) {
+        aimDirX = wAim.x / aLen;
+        aimDirY = wAim.y / aLen;
+      }
       aimWorldX = playerWorldX + aimDirX * 240;
       aimWorldY = playerWorldY + aimDirY * 240;
       hasManualAim = true;
       this.lastAimDirX = aimDirX;
       this.lastAimDirY = aimDirY;
     } else if (pad.hasAim) {
-      aimDirX = pad.aimDirX;
-      aimDirY = pad.aimDirY;
+      const wAim = screenDirToWorldDir(pad.aimDirX, pad.aimDirY, this.tmpAimWorld);
+      const aLen = Math.hypot(wAim.x, wAim.y);
+      if (aLen > 0.001) {
+        aimDirX = wAim.x / aLen;
+        aimDirY = wAim.y / aLen;
+      }
       aimWorldX = playerWorldX + aimDirX * 240;
       aimWorldY = playerWorldY + aimDirY * 240;
       hasManualAim = true;
       this.lastAimDirX = aimDirX;
       this.lastAimDirY = aimDirY;
     } else if (this.deviceType === 'kbm' && this.hasMousePosition && this.screenToWorld) {
+      // PixiRenderer.screenToWorld already applies inverse isoToWorld -> pure world space
       const worldPt = this.screenToWorld(this.mouseClientX, this.mouseClientY);
       if (Number.isFinite(worldPt.x) && Number.isFinite(worldPt.y)) {
         aimWorldX = worldPt.x;
@@ -298,6 +325,24 @@ export class InputManager {
       aimWorldY = playerWorldY + aimDirY * 160;
     }
 
+    // 3. Directional touch drag-dash vector mapped from screen-space -> 2:1 Iso world basis
+    let dashDirX = 0;
+    let dashDirY = 0;
+    let hasDashAim = false;
+    if (touchState.hasDashAim) {
+      const wDash = screenDirToWorldDir(
+        touchState.dashDirX,
+        touchState.dashDirY,
+        this.tmpDashWorld,
+      );
+      const dLen = Math.hypot(wDash.x, wDash.y);
+      if (dLen > 0.001) {
+        dashDirX = wDash.x / dLen;
+        dashDirY = wDash.y / dLen;
+        hasDashAim = true;
+      }
+    }
+
     const frame = createEmptyInputFrame(this.getDeviceType());
     frame.moveX = moveX;
     frame.moveY = moveY;
@@ -306,9 +351,9 @@ export class InputManager {
     frame.aimDirX = aimDirX;
     frame.aimDirY = aimDirY;
     frame.hasManualAim = hasManualAim;
-    frame.hasDashAim = touchState.hasDashAim;
-    frame.dashDirX = touchState.dashDirX;
-    frame.dashDirY = touchState.dashDirY;
+    frame.hasDashAim = hasDashAim;
+    frame.dashDirX = dashDirX;
+    frame.dashDirY = dashDirY;
     frame.autoAimLockToggle = this.autoAimToggleQueued || pad.autoAimLockToggle;
     frame.dashPressed = this.dashQueued || pad.dashPressed || touchState.dashPressed;
     frame.weaponActivePressed =

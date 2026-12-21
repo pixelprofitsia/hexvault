@@ -381,8 +381,8 @@ export class ParticleLayer {
   }
 
   /**
-   * High-impact radial burst using crisp Sheet 6 `vfx_shockwave` (spiked cyan-white nova ring)
-   * whenever the medieval atlas is loaded, falling back to procedural `fx_ring` if offline.
+   * High-impact radial burst using crisp Sheet 6 `vfx_shockwave` flattened cleanly onto
+   * the 2:1 isometric ground plane (`scaleY = scaleX * 0.62`).
    */
   spawnRingWave(x: number, y: number, radius: number, tint: number, duration = 0.2): void {
     const shockTex = this.registry.getMedievalTexture('vfx_shockwave');
@@ -390,7 +390,7 @@ export class ParticleLayer {
       const slot = this.shockwaves[this.shockCursor]!;
       this.shockCursor = (this.shockCursor + 1) % MAX_SHOCKWAVES;
 
-      const endScale = Math.max(0.55, (radius * 2.15) / 210);
+      const endScale = Math.max(0.55, (radius * 2.25) / 210);
       slot.active = true;
       slot.maxLife = Math.max(0.11, Math.min(0.28, duration));
       slot.life = slot.maxLife;
@@ -400,16 +400,15 @@ export class ParticleLayer {
       slot.sprite.texture = shockTex;
       slot.sprite.visible = true;
       slot.sprite.position.set(x, y);
-      slot.sprite.rotation = Math.random() * 0.5 - 0.25;
-      slot.sprite.scale.set(slot.startScale, slot.startScale * 0.88);
-      // Keep native blazing electric cyan/white for cyan blasts; apply clean tint for gold/emerald/danger
+      slot.sprite.rotation = 0;
+      slot.sprite.scale.set(slot.startScale, slot.startScale * 0.62);
       slot.sprite.tint =
         tint === COMIC_PALETTE.cyanNum || tint === COMIC_PALETTE.paperWhiteNum ? 0xffffff : tint;
       slot.sprite.alpha = 0.98;
       return;
     }
 
-    const endScale = Math.max(0.6, (radius * 2) / 64);
+    const endScale = Math.max(0.6, (radius * 2.2) / 64);
     this.emitAir(
       'fx_ring',
       x,
@@ -418,9 +417,9 @@ export class ParticleLayer {
       0,
       tint,
       endScale * 0.2,
-      endScale * 0.2,
+      endScale * 0.12,
       endScale,
-      endScale,
+      endScale * 0.56,
       duration,
       0,
       0,
@@ -500,10 +499,11 @@ export class ParticleLayer {
     slot.vy = 0;
     slot.drag = 0;
     slot.rotSpeed = 0;
-    slot.startScaleX = scale;
-    slot.startScaleY = scale;
-    slot.endScaleX = scale * 1.04;
-    slot.endScaleY = scale * 1.04;
+    // 2:1 isometric ground-plane foreshortening so craters hug the diamond meadow
+    slot.startScaleX = scale * 1.1;
+    slot.startScaleY = scale * 0.58;
+    slot.endScaleX = scale * 1.14;
+    slot.endScaleY = scale * 0.6;
     slot.startAlpha = 0.65;
     slot.life = life;
     slot.maxLife = life;
@@ -512,9 +512,9 @@ export class ParticleLayer {
     p.texture = this.registry.getTexture('fx_scorch');
     p.x = x;
     p.y = y;
-    p.rotation = Math.random() * Math.PI * 2;
-    p.scaleX = scale;
-    p.scaleY = scale;
+    p.rotation = 0;
+    p.scaleX = slot.startScaleX;
+    p.scaleY = slot.startScaleY;
     p.tint = 0xffffff;
     p.alpha = 0.65;
   }
@@ -675,7 +675,7 @@ export class ParticleLayer {
       const u = 1 - sw.life / sw.maxLife;
       const easeOut = 1 - (1 - u) * (1 - u);
       const sc = sw.startScale + (sw.endScale - sw.startScale) * easeOut;
-      sw.sprite.scale.set(sc, sc * 0.88);
+      sw.sprite.scale.set(sc, sc * 0.62);
       sw.sprite.alpha = (1 - u * u) * Math.max(0.45, vfxCap);
     }
 

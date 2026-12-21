@@ -1,5 +1,17 @@
 import type { LevelMapDef, MapObstacle } from '@data/schemas';
 import type { SimEvent } from '@engine/EventBus';
+import {
+  ISO_ELLIPSE_RX,
+  ISO_ELLIPSE_RY,
+  ISO_SCALE_X,
+  ISO_SCALE_Y,
+  isoDepth,
+  isoToWorld,
+  worldAngleToIsoAngle,
+  worldDirToIsoDir,
+  worldToIsoX,
+  worldToIsoY,
+} from '@engine/IsoProjection';
 import type { TouchAimPreview } from '@input/types';
 import { createDefaultSettings, type VisualSettings } from '@sim/meta/SaveSchema';
 import type { BossState, EnemyState, ISimWorld, ProjectileState } from '@sim/types';
@@ -62,13 +74,15 @@ function hash2D(x: number, y: number): number {
 }
 
 /**
- * Main Spider-Verse PixiJS v8 WebGL2 Renderer for HEXVAULT (`v0.3.0-medieval`).
+ * Main Spider-Verse PixiJS v8 WebGL2 Renderer for HEXVAULT (`v0.4.0-iso`).
  *
- * Renders the single packed 2x HiDPI Medieval Undead PNG atlas (`./assets/hexvault_atlas.png`)
- * over a moody Moonlit Medieval Meadow with 2.5D Y-sorted Castle/Cottages/Darkwood Trees,
- * White Plate Knight + 2-frame galloping Armored Warhorse, 6 Creepy Undead roles,
- * 4-state Big Frankenstein Titan Boss, and blazing Sheet-6 Spider-Verse Skill VFX —
- * all enforcing the strict 7-layer Horde Readability Z-stack at <= 25 WebGL draw calls!
+ * True **2:1 Dimetric Isometric** Medieval Undead Action Roguelike renderer (*Diablo / Hades /
+ * Halls of Torment* angle) over pure orthogonal headless simulation coordinates:
+ * - Dramatic 2:1 diamond meadow plateau with extruded rocky cliff faces over deep abyss
+ * - Exact `isoDepth(wx, wy)` (`wx + wy`) painter's Y-sorting across Castle, Cottages, Oaks,
+ *   Barricades, Well, Barrels, Undead Horde, Big Frankenstein, Mounted Warhorse & White Knight
+ * - Exact `isoToWorld` inverse in `screenToWorld` for pixel-accurate aiming & targeting
+ * - Honest 2:1 isometric ground telegraphs, ellipses, and cones with strict 7-layer Z-stack.
  */
 export class PixiRenderer {
   private app: Application | null = null;
@@ -79,11 +93,11 @@ export class PixiRenderer {
   private readonly worldContainer = new Container();
   private readonly screenOverlayContainer = new Container();
 
-  // Strict 7-layer Z-stack inside worldContainer
+  // Strict 7-layer Z-stack inside worldContainer (all in 2:1 isometric coordinates)
   private readonly arenaLayer = new Graphics();
   private readonly lootBeamLayer = new Graphics();
   private readonly eliteAuraLayer = new Graphics();
-  /** Unified 2.5D Y-sorted container sharing `hexvault_atlas.png` for single-batch depth sorting! */
+  /** Unified 2.5D iso-depth sorted container sharing `hexvault_atlas.png` for single-batch sorting! */
   private readonly ySortedLayer = new Container();
   private readonly eliteHpLayer = new Graphics();
   private readonly beamVfxLayer = new Graphics();
@@ -114,9 +128,9 @@ export class PixiRenderer {
   private hudRenderer: DiegeticHudRenderer | null = null;
   private postController: ComicPostController | null = null;
 
-  // Camera state (smooth 60 FPS + damped directional kick + responsive mobile zoom)
-  private camX = 1300;
-  private camY = 1050;
+  // Isometric camera state (smooth 60 FPS + damped directional kick + responsive mobile zoom)
+  private camX = worldToIsoX(1300, 1050);
+  private camY = worldToIsoY(1300, 1050);
   private camInitialized = false;
   private kickX = 0;
   private kickY = 0;
@@ -137,8 +151,10 @@ export class PixiRenderer {
   private currentMapId = '';
   private currentSettings: VisualSettings = createDefaultSettings();
   private animClock = 0;
-  private lastHeroX = 1300;
-  private lastHeroY = 1050;
+  private lastHeroWorldX = 1300;
+  private lastHeroWorldY = 1050;
+  private lastHeroIsoX = worldToIsoX(1300, 1050);
+  private lastHeroIsoY = worldToIsoY(1300, 1050);
   private lastClassId = 'vanguard';
   private lastMounted = false;
   private mountSkidAccum = 0;
@@ -146,6 +162,7 @@ export class PixiRenderer {
   private cleaveFlip = false;
   private lastWeaponKey = '';
   private lastOffhandKey = '';
+  private readonly isoScratch = { x: 0, y: 0 };
 
   // Genuine WebGL2 draw-call instrumentation
   private frameDrawCalls = 0;
@@ -171,7 +188,7 @@ export class PixiRenderer {
       antialias: true,
       autoDensity: true,
       resolution: dpr,
-      backgroundColor: COMIC_PALETTE.meadowAbyssNum,
+      backgroundColor: 0x09100c,
       powerPreference: 'high-performance',
       autoStart: false,
     });
@@ -190,10 +207,10 @@ export class PixiRenderer {
 
     this.installGlDrawCallCounter(app);
 
-    // 1a. Boot-time procedural comic atlas (particles, XP diamonds, loot, shadows & headless fallback)
+    // 1a. Boot-time procedural comic atlas (particles, XP diamonds, loot, shadows & offline fallback)
     buildProceduralComicAtlas(this.registry);
 
-    // 1b. Load single packed 2x HiDPI Medieval Undead PNG atlas (with graceful offline fallback)
+    // 1b. Load single packed 2x HiDPI Medieval Undead PNG atlas
     try {
       const loaded = await Assets.load<Texture>(ATLAS_URL);
       if (loaded && loaded.source) {
@@ -201,10 +218,10 @@ export class PixiRenderer {
         this.registry.registerMedievalAtlas(loaded.source);
       }
     } catch {
-      // Offline/headless fallback: seamlessly stays on procedural comic atlas
+      // Offline/headless fallback stays cleanly on procedural comic atlas
     }
 
-    // 2. Construct sub-renderers (after medieval atlas load so they grab crisp Sheet 6 & Knight textures!)
+    // 2. Construct sub-renderers
     this.capeRenderer = new CapeRibbonRenderer(this.registry);
     this.telegraphRenderer = new TelegraphRenderer();
     this.particleLayer = new ParticleLayer(this.registry);
@@ -212,13 +229,12 @@ export class PixiRenderer {
     this.postController = new ComicPostController();
     this.postController.resize(initWidth, initHeight);
 
-    // 3. Configure unified 2.5D Y-sorted layer (all sprites share hexvault_atlas.png -> minimal draw calls!)
+    // 3. Unified 2.5D iso-depth sorted layer (all sprites share hexvault_atlas.png -> minimal draw calls!)
     this.ySortedLayer.sortableChildren = true;
     this.fodderPool = createSpritePool(340, this.ySortedLayer);
     this.elitePool = createSpritePool(40, this.ySortedLayer);
     this.interactablePool = createSpritePool(24, this.ySortedLayer);
 
-    // Dedicated Hero & Boss sprites
     this.heroShadowSprite = new Sprite(this.registry.getTexture('fx_shadow'));
     this.heroShadowSprite.anchor.set(0.5, 0.5);
     this.heroSprite = new Sprite(
@@ -249,11 +265,11 @@ export class PixiRenderer {
     this.ySortedLayer.addChild(this.capeRenderer.overHeroContainer);
 
     // 4. Assemble Strict 7-Layer Horde Readability Z-Stack inside worldContainer
-    // Layer 1: Moonlit Medieval Meadow + Cobblestone Roads + Fading Ground Scorch/Skid Decals
+    // Layer 1: 2:1 Diamond Meadow Plateau, Extruded Cliff Faces, Cobblestone Roads & Fading Decals
     this.worldContainer.addChild(this.arenaLayer);
     this.worldContainer.addChild(this.particleLayer.groundDecalContainer);
 
-    // Layer 2: Ground Telegraphs, Alpha-Capped Friendly Hazards, Extraction Pad, Risk Shrine Ring, Boss Ring
+    // Layer 2: 2:1 Isometric Ground Telegraphs, Hazards, Extraction Pad, Risk Shrine & Boss Ring
     this.worldContainer.addChild(this.telegraphRenderer.groundLayer);
 
     // Layer 3: XP Gems & Extraction Loot (strictly BELOW enemies and bullets)
@@ -261,7 +277,7 @@ export class PixiRenderer {
     this.worldContainer.addChild(this.xpPool.container);
     this.worldContainer.addChild(this.lootPool.container);
 
-    // Layer 4a: Grounded Shadows, Elite/Boss Ground Auras, Hero Foot-Ring & Chromatic Dash Ghosts
+    // Layer 4a: Grounded Shadows, Elite/Boss Auras, Hero Iso Foot-Ring & Chromatic Dash Ghosts
     this.worldContainer.addChild(this.shadowPool.container);
     this.worldContainer.addChild(this.heroShadowSprite);
     this.worldContainer.addChild(this.bossShadowSprite);
@@ -269,7 +285,7 @@ export class PixiRenderer {
     this.worldContainer.addChild(this.hudRenderer.footRingLayer);
     this.worldContainer.addChild(this.capeRenderer.ghostContainer);
 
-    // Layer 4b-5: 2.5D Y-Sorted Castle, Cottages, Trees, Barricades, Well, Barrels, Undead, Boss, Horse, Cape & White Knight!
+    // Layer 4b-5: 2.5D Iso-Depth Sorted Castle, Cottages, Oaks, Barricades, Well, Barrels, Undead, Boss & Hero!
     this.worldContainer.addChild(this.ySortedLayer);
 
     // Layer 5b: Overhead Elite HP Bars, Shielder 120-deg Frontal Arcs, Buff Tethers & Touch Drag-Aim Previews
@@ -286,7 +302,7 @@ export class PixiRenderer {
     this.worldContainer.addChild(this.enemyProjPool.container);
     this.worldContainer.addChild(this.hudRenderer.worldOverlayContainer);
 
-    // Screen-Space Overlays (above worldContainer)
+    // Screen-Space Overlays
     this.screenOverlayContainer.addChild(this.postController.getVignetteOverlay());
     this.screenOverlayContainer.addChild(this.hudRenderer.screenCompassContainer);
 
@@ -350,9 +366,9 @@ export class PixiRenderer {
   }
 
   /**
-   * Builds the Moonlit Medieval Meadow (`#16241B`), winding cobblestone castle roads,
-   * dark comic grass tufts, and populates 2.5D Y-sorted Castle Keep, Cottages, Darkwood Trees,
-   * Vault Barricades, and Runic Wishing-Well from the packed atlas.
+   * Projects the arena footprint into a dramatic **2:1 Dimetric Isometric Diamond Plateau**
+   * with extruded front rocky cliff faces, crisp 2:1 meadow grid, projected cobblestone
+   * crossroads, elliptical Runic Rift Plaza, and `isoDepth`-sorted 2.5D medieval props!
    */
   setMap(map: LevelMapDef): void {
     this.currentMapId = map.id;
@@ -364,93 +380,189 @@ export class PixiRenderer {
     const W = map.width;
     const H = map.height;
     const inset = map.perimeterInset;
-    const voidPad = 900;
     const useMedieval = this.registry.hasMedievalAtlas();
 
-    // 1. Deep Nocturnal Forest Abyss Backdrop (#0B120E) + angled comic hatching
-    g.rect(-voidPad, -voidPad, W + voidPad * 2, H + voidPad * 2).fill({
-      color: COMIC_PALETTE.meadowAbyssNum,
+    const x0 = inset;
+    const y0 = inset;
+    const x1 = W - inset;
+    const y1 = H - inset;
+
+    // 4 Diamond Vertices of the Walkable Plateau
+    const nx = worldToIsoX(x0, y0);
+    const ny = worldToIsoY(x0, y0);
+    const ex = worldToIsoX(x1, y0);
+    const ey = worldToIsoY(x1, y0);
+    const sx = worldToIsoX(x1, y1);
+    const sy = worldToIsoY(x1, y1);
+    const wx = worldToIsoX(x0, y1);
+    const wy = worldToIsoY(x0, y1);
+
+    // 1. Deep Forest Abyss Backdrop (#09100C) + subtle diagonal comic hatch lines
+    const abyssPadX = 1100;
+    const abyssPadY = 900;
+    const bgMinX = wx - abyssPadX;
+    const bgMaxX = ex + abyssPadX;
+    const bgMinY = ny - abyssPadY;
+    const bgMaxY = sy + abyssPadY;
+
+    g.rect(bgMinX, bgMinY, bgMaxX - bgMinX, bgMaxY - bgMinY).fill({
+      color: 0x09100c,
     });
 
-    const hatchStep = 46;
-    for (let x = -voidPad; x < W + H + voidPad * 2; x += hatchStep) {
-      g.moveTo(x, -voidPad)
-        .lineTo(x - (H + voidPad * 2), H + voidPad)
-        .stroke({ width: 2, color: COMIC_PALETTE.meadowHatchNum, alpha: 0.78 });
+    const hatchStep = 56;
+    const bgH = bgMaxY - bgMinY;
+    for (let hx = bgMinX; hx < bgMaxX + bgH; hx += hatchStep) {
+      g.moveTo(hx, bgMinY)
+        .lineTo(hx - bgH * 0.65, bgMaxY)
+        .stroke({ width: 2, color: 0x111d16, alpha: 0.72 });
     }
 
-    // 2. Extruded Embankment Perimeter Curb (#0E1712)
-    const playX = inset;
-    const playY = inset;
-    const playW = W - inset * 2;
-    const playH = H - inset * 2;
-    const curbDepth = 26;
+    // 2. Bold 2.5D Extruded Rocky Cliff Walls (+38px drop along SW & SE front diamond edges!)
+    const cliffDrop = 38;
+    // Drop shadow pool beneath the floating cliff plateau
+    g.poly(
+      [wx - 14, wy + cliffDrop + 12, sx, sy + cliffDrop + 18, ex + 14, ey + cliffDrop + 12, sx, sy + 4],
+      true,
+    ).fill({ color: 0x040705, alpha: 0.65 });
 
-    g.roundRect(playX, playY + curbDepth, playW, playH, 28)
-      .fill({ color: COMIC_PALETTE.meadowCurbNum })
-      .stroke({ width: 5, color: COMIC_PALETTE.inkNum });
+    // South-West sunlit cliff face (W -> S)
+    g.poly([wx, wy, sx, sy, sx, sy + cliffDrop, wx, wy + cliffDrop], true)
+      .fill({ color: 0x0d1711 })
+      .stroke({ width: 4, color: COMIC_PALETTE.inkNum, join: 'round' });
 
-    // 3. Walkable Moonlit Medieval Meadow Field (#16241B — strictly low-contrast so White Knight & VFX pop!)
-    g.roundRect(playX, playY, playW, playH, 28)
+    // South-East deep-shadow cliff face (S -> E)
+    g.poly([sx, sy, ex, ey, ex, ey + cliffDrop, sx, sy + cliffDrop], true)
+      .fill({ color: 0x0a120d })
+      .stroke({ width: 4, color: COMIC_PALETTE.inkNum, join: 'round' });
+
+    // Hand-inked vertical rock strata fissures along both cliff walls
+    const cliffTicks = 28;
+    for (let i = 1; i < cliffTicks; i++) {
+      const t = i / cliffTicks;
+      // SW cliff hatch
+      const swx = wx + (sx - wx) * t;
+      const swy = wy + (sy - wy) * t;
+      g.moveTo(swx, swy + 3)
+        .lineTo(swx, swy + cliffDrop - 3)
+        .stroke({ width: i % 3 === 0 ? 2.4 : 1.4, color: 0x182b20, alpha: 0.68 });
+      // SE cliff hatch
+      const sex = sx + (ex - sx) * t;
+      const sey = sy + (ey - sy) * t;
+      g.moveTo(sex, sey + 3)
+        .lineTo(sex, sey + cliffDrop - 3)
+        .stroke({ width: i % 3 === 0 ? 2.4 : 1.4, color: 0x122118, alpha: 0.65 });
+    }
+
+    // 3. Walkable 2:1 Diamond Moonlit Meadow Top Slab (#16241B)
+    g.poly([nx, ny, ex, ey, sx, sy, wx, wy], true)
       .fill({ color: COMIC_PALETTE.meadowBaseNum })
-      .stroke({ width: 4.5, color: COMIC_PALETTE.inkNum });
+      .stroke({ width: 4.5, color: COMIC_PALETTE.inkNum, join: 'round' });
 
-    // 4. Subtle Named District Meadows (#1D2F23 — <8% luminance contrast so panning never strobes)
+    // 4. Projected Isometric Named Zone Meadow Pads (<7% luminance contrast)
     for (let i = 0; i < map.zones.length; i++) {
       const z = map.zones[i]!;
       const zoneTone = i % 2 === 0 ? COMIC_PALETTE.meadowZoneNum : 0x18281e;
-      g.roundRect(z.x, z.y, z.width, z.height, 26).fill({
-        color: zoneTone,
-        alpha: 0.48,
-      });
+      const zx0 = Math.max(x0 + 8, z.x);
+      const zy0 = Math.max(y0 + 8, z.y);
+      const zx1 = Math.min(x1 - 8, z.x + z.width);
+      const zy1 = Math.min(y1 - 8, z.y + z.height);
+      g.poly(
+        [
+          worldToIsoX(zx0, zy0),
+          worldToIsoY(zx0, zy0),
+          worldToIsoX(zx1, zy0),
+          worldToIsoY(zx1, zy0),
+          worldToIsoX(zx1, zy1),
+          worldToIsoY(zx1, zy1),
+          worldToIsoX(zx0, zy1),
+          worldToIsoY(zx0, zy1),
+        ],
+        true,
+      ).fill({ color: zoneTone, alpha: 0.5 });
     }
 
-    // 5. Winding Cobblestone Castle Roads linking Central Crossroads -> Castle Keep, Hamlet, Forest & Pasture
+    // 5. Crisp Subtle 2:1 Diamond Meadow Tile Grid (160u world squares, <7% contrast)
+    const gridStep = 160;
+    for (let gx = x0 + gridStep; gx < x1; gx += gridStep) {
+      g.moveTo(worldToIsoX(gx, y0), worldToIsoY(gx, y0))
+        .lineTo(worldToIsoX(gx, y1), worldToIsoY(gx, y1))
+        .stroke({ width: 1.4, color: 0x203528, alpha: 0.48 });
+    }
+    for (let gy = y0 + gridStep; gy < y1; gy += gridStep) {
+      g.moveTo(worldToIsoX(x0, gy), worldToIsoY(x0, gy))
+        .lineTo(worldToIsoX(x1, gy), worldToIsoY(x1, gy))
+        .stroke({ width: 1.4, color: 0x203528, alpha: 0.48 });
+    }
+
+    // 6. Projected Isometric Cobblestone Castle Crossroads + Diamond Paving Slabs!
     const cx = map.playerSpawn.x;
     const cy = map.playerSpawn.y;
     const castleObs = map.obstacles.find((o) => o.propSprite === 'prop_castle');
     const northTargetX = castleObs ? castleObs.x : cx;
-    const northTargetY = castleObs ? castleObs.y + (castleObs.height ?? 180) * 0.55 : playY + 240;
+    const northTargetY = castleObs ? castleObs.y + (castleObs.height ?? 180) * 0.55 : y0 + 240;
 
-    this.drawCobblestoneRoad(g, cx, cy, northTargetX, northTargetY, 108);
-    this.drawCobblestoneRoad(g, cx, cy, playX + 260, cy + 20, 84);
-    this.drawCobblestoneRoad(g, cx, cy, playX + playW - 260, cy - 10, 80);
-    this.drawCobblestoneRoad(g, cx, cy, cx, playY + playH - 220, 84);
+    this.drawIsoCobblestoneRoad(g, cx, cy, northTargetX, northTargetY, 108);
+    this.drawIsoCobblestoneRoad(g, cx, cy, x0 + 240, cy, 86);
+    this.drawIsoCobblestoneRoad(g, cx, cy, x1 - 240, cy, 82);
+    this.drawIsoCobblestoneRoad(g, cx, cy, cx, y1 - 220, 86);
 
-    // Central Crossroads Cobblestone Plaza Medallion
-    g.circle(cx, cy, 205)
+    // Central 2:1 Elliptical Runic Stone Rift Plaza
+    const icx = worldToIsoX(cx, cy);
+    const icy = worldToIsoY(cx, cy);
+    const prx = 205 * ISO_ELLIPSE_RX;
+    const pry = 205 * ISO_ELLIPSE_RY;
+    g.ellipse(icx, icy, prx, pry)
       .fill({ color: COMIC_PALETTE.cobbleBaseNum, alpha: 0.92 })
       .stroke({ width: 4, color: COMIC_PALETTE.inkNum, alpha: 0.85 });
-    g.circle(cx, cy, 196).stroke({ width: 2.4, color: COMIC_PALETTE.cobbleRimNum, alpha: 0.72 });
-    g.circle(cx, cy, 146).stroke({ width: 2, color: COMIC_PALETTE.cobbleRimNum, alpha: 0.45 });
+    g.ellipse(icx, icy, prx - 9, pry - 5).stroke({
+      width: 2.4,
+      color: COMIC_PALETTE.cobbleRimNum,
+      alpha: 0.72,
+    });
+    g.ellipse(icx, icy, 146 * ISO_ELLIPSE_RX, 146 * ISO_ELLIPSE_RY).stroke({
+      width: 2,
+      color: COMIC_PALETTE.cobbleRimNum,
+      alpha: 0.48,
+    });
     for (let s = 0; s < 16; s++) {
       const a = (s * Math.PI) / 8;
-      g.moveTo(cx + Math.cos(a) * 148, cy + Math.sin(a) * 148)
-        .lineTo(cx + Math.cos(a) * 195, cy + Math.sin(a) * 195)
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      g.moveTo(worldToIsoX(cx + cos * 148, cy + sin * 148), worldToIsoY(cx + cos * 148, cy + sin * 148))
+        .lineTo(worldToIsoX(cx + cos * 200, cy + sin * 200), worldToIsoY(cx + cos * 200, cy + sin * 200))
         .stroke({ width: 2, color: COMIC_PALETTE.inkNum, alpha: 0.42 });
     }
 
-    // 6. Stylized Graphic-Novel Grass Tufts & Tiny Moonlit Wildflowers (baked once, zero runtime cost!)
-    this.drawMeadowFoliageAccents(g, playX, playY, playW, playH, cx, cy);
+    // 7. Isometric Stylized Grass Tufts & Tiny Wildflowers
+    this.drawIsoMeadowFoliage(g, x0, y0, x1, y1, cx, cy);
 
-    // Inner meadow border stone trim
-    g.roundRect(playX + 8, playY + 8, playW - 16, playH - 16, 22).stroke({
-      width: 2.5,
-      color: COMIC_PALETTE.meadowTuftNum,
-      alpha: 0.75,
-    });
+    // Inner diamond perimeter rim
+    const padIn = 12;
+    g.poly(
+      [
+        worldToIsoX(x0 + padIn, y0 + padIn),
+        worldToIsoY(x0 + padIn, y0 + padIn),
+        worldToIsoX(x1 - padIn, y0 + padIn),
+        worldToIsoY(x1 - padIn, y0 + padIn),
+        worldToIsoX(x1 - padIn, y1 - padIn),
+        worldToIsoY(x1 - padIn, y1 - padIn),
+        worldToIsoX(x0 + padIn, y1 - padIn),
+        worldToIsoY(x0 + padIn, y1 - padIn),
+      ],
+      true,
+    ).stroke({ width: 2.5, color: COMIC_PALETTE.meadowTuftNum, alpha: 0.78 });
 
-    // 7. 2.5D Obstacles (Castle Keep, Cottages, Darkwood Trees, Vault Barricades)
+    // 8. 2.5D Isometric Props (Castle Keep, Cottages, Darkwood Oaks, Vault Barricades)
     for (let i = 0; i < map.obstacles.length; i++) {
       const obs = map.obstacles[i]!;
       if (useMedieval) {
-        this.placeMedievalObstacleProp(g, obs);
+        this.placeIsoMedievalObstacleProp(g, obs);
       } else {
-        this.drawProceduralObstacle(g, obs);
+        this.drawIsoProceduralObstacle(g, obs);
       }
     }
 
-    // 8. Static 2.5D Wishing-Well on RISK_SHRINE
+    // 9. Static 2.5D Wishing-Well on RISK_SHRINE
     if (useMedieval) {
       const wellTex = this.registry.getMedievalTexture('prop_well');
       if (wellTex) {
@@ -461,8 +573,8 @@ export class PixiRenderer {
           sp.anchor.set(0.5, 0.72);
           const sc = 104 / Math.max(1, wellTex.height);
           sp.scale.set(sc, sc);
-          sp.position.set(item.x, item.y + 10);
-          sp.zIndex = item.y + 10;
+          sp.position.set(worldToIsoX(item.x, item.y), worldToIsoY(item.x, item.y) + 6);
+          sp.zIndex = isoDepth(item.x, item.y);
           this.ySortedLayer.addChild(sp);
           this.mapPropSprites.push(sp);
         }
@@ -470,78 +582,110 @@ export class PixiRenderer {
     }
   }
 
-  private drawCobblestoneRoad(
+  private drawIsoCobblestoneRoad(
+    g: Graphics,
+    wx0: number,
+    wy0: number,
+    wx1: number,
+    wy1: number,
+    worldWidth: number,
+  ): void {
+    const dx = wx1 - wx0;
+    const dy = wy1 - wy0;
+    const len = Math.hypot(dx, dy);
+    if (len < 30) return;
+
+    const ux = dx / len;
+    const uy = dy / len;
+    const nx = -uy;
+    const ny = ux;
+    const halfW = worldWidth * 0.5;
+
+    const p0x = wx0 + nx * halfW;
+    const p0y = wy0 + ny * halfW;
+    const p1x = wx1 + nx * halfW;
+    const p1y = wy1 + ny * halfW;
+    const p2x = wx1 - nx * halfW;
+    const p2y = wy1 - ny * halfW;
+    const p3x = wx0 - nx * halfW;
+    const p3y = wy0 - ny * halfW;
+
+    g.poly(
+      [
+        worldToIsoX(p0x, p0y),
+        worldToIsoY(p0x, p0y),
+        worldToIsoX(p1x, p1y),
+        worldToIsoY(p1x, p1y),
+        worldToIsoX(p2x, p2y),
+        worldToIsoY(p2x, p2y),
+        worldToIsoX(p3x, p3y),
+        worldToIsoY(p3x, p3y),
+      ],
+      true,
+    )
+      .fill({ color: COMIC_PALETTE.cobbleBaseNum, alpha: 0.88 })
+      .stroke({ width: 4, color: COMIC_PALETTE.inkNum, alpha: 0.7, join: 'round' });
+
+    // Center bevel highlight strip
+    const innerW = halfW * 0.62;
+    g.poly(
+      [
+        worldToIsoX(wx0 + nx * innerW, wy0 + ny * innerW),
+        worldToIsoY(wx0 + nx * innerW, wy0 + ny * innerW),
+        worldToIsoX(wx1 + nx * innerW, wy1 + ny * innerW),
+        worldToIsoY(wx1 + nx * innerW, wy1 + ny * innerW),
+        worldToIsoX(wx1 - nx * innerW, wy1 - ny * innerW),
+        worldToIsoY(wx1 - nx * innerW, wy1 - ny * innerW),
+        worldToIsoX(wx0 - nx * innerW, wy0 - ny * innerW),
+        worldToIsoY(wx0 - nx * innerW, wy0 - ny * innerW),
+      ],
+      true,
+    ).fill({ color: COMIC_PALETTE.cobbleRimNum, alpha: 0.22 });
+
+    // Transverse diamond flagstone seams
+    const seamW = halfW * 0.88;
+    for (let d = 52; d < len - 32; d += 52) {
+      const mx = wx0 + ux * d;
+      const my = wy0 + uy * d;
+      g.moveTo(worldToIsoX(mx - nx * seamW, my - ny * seamW), worldToIsoY(mx - nx * seamW, my - ny * seamW))
+        .lineTo(worldToIsoX(mx + nx * seamW, my + ny * seamW), worldToIsoY(mx + nx * seamW, my + ny * seamW))
+        .stroke({ width: 1.6, color: COMIC_PALETTE.inkNum, alpha: 0.36 });
+    }
+  }
+
+  private drawIsoMeadowFoliage(
     g: Graphics,
     x0: number,
     y0: number,
     x1: number,
     y1: number,
-    width: number,
-  ): void {
-    // Ink border + cobblestone base + subtle bevel center highlight
-    g.moveTo(x0, y0)
-      .lineTo(x1, y1)
-      .stroke({ width: width + 10, color: COMIC_PALETTE.inkNum, alpha: 0.65, cap: 'round' });
-    g.moveTo(x0, y0)
-      .lineTo(x1, y1)
-      .stroke({ width, color: COMIC_PALETTE.cobbleBaseNum, alpha: 0.88, cap: 'round' });
-    g.moveTo(x0, y0)
-      .lineTo(x1, y1)
-      .stroke({ width: width - 16, color: COMIC_PALETTE.cobbleRimNum, alpha: 0.22, cap: 'round' });
-
-    // Hand-inked transverse cobblestone flagstone lines along the road
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const len = Math.hypot(dx, dy);
-    if (len < 40) return;
-    const ux = dx / len;
-    const uy = dy / len;
-    const nx = -uy;
-    const ny = ux;
-    const halfW = width * 0.42;
-
-    for (let d = 52; d < len - 36; d += 44) {
-      const px = x0 + ux * d;
-      const py = y0 + uy * d;
-      g.moveTo(px - nx * halfW, py - ny * halfW)
-        .lineTo(px + nx * halfW, py + ny * halfW)
-        .stroke({ width: 1.6, color: COMIC_PALETTE.inkNum, alpha: 0.34 });
-    }
-  }
-
-  private drawMeadowFoliageAccents(
-    g: Graphics,
-    playX: number,
-    playY: number,
-    playW: number,
-    playH: number,
     cx: number,
     cy: number,
   ): void {
-    const step = 128;
-    for (let y = playY + 70; y < playY + playH - 60; y += step) {
-      for (let x = playX + 70; x < playX + playW - 60; x += step) {
+    const step = 140;
+    for (let y = y0 + 75; y < y1 - 65; y += step) {
+      for (let x = x0 + 75; x < x1 - 65; x += step) {
         const r1 = hash2D(x, y);
         const r2 = hash2D(x + 31, y - 17);
-        const gx = x + (r1 - 0.5) * 76;
-        const gy = y + (r2 - 0.5) * 76;
+        const gx = x + (r1 - 0.5) * 80;
+        const gy = y + (r2 - 0.5) * 80;
 
-        // Keep central cobblestone medallion and main crossroad bands uncluttered
         if (Math.hypot(gx - cx, gy - cy) < 235) continue;
-        if (Math.abs(gx - cx) < 68 || Math.abs(gy - cy) < 60) continue;
+        if (Math.abs(gx - cx) < 68 || Math.abs(gy - cy) < 64) continue;
 
-        // Crisp 3-blade stylized comic grass tuft
-        g.moveTo(gx - 7, gy)
-          .lineTo(gx - 11, gy - 8)
-          .moveTo(gx, gy)
-          .lineTo(gx + 1, gy - 11)
-          .moveTo(gx + 7, gy)
-          .lineTo(gx + 12, gy - 7)
+        const ix = worldToIsoX(gx, gy);
+        const iy = worldToIsoY(gx, gy);
+
+        g.moveTo(ix - 7, iy)
+          .lineTo(ix - 11, iy - 8)
+          .moveTo(ix, iy)
+          .lineTo(ix + 1, iy - 11)
+          .moveTo(ix + 7, iy)
+          .lineTo(ix + 12, iy - 7)
           .stroke({ width: 2, color: COMIC_PALETTE.meadowTuftNum, alpha: 0.85, cap: 'round' });
 
-        // Occasional tiny moonlit wildflower speck (very low visual weight)
         if (r1 > 0.82) {
-          g.circle(gx + 14, gy - 3, 2.2).fill({
+          g.circle(ix + 13, iy - 3, 2.2).fill({
             color: r2 > 0.5 ? 0x628f76 : 0x7b89a8,
             alpha: 0.65,
           });
@@ -560,38 +704,55 @@ export class PixiRenderer {
     return 'prop_cottage';
   }
 
-  private placeMedievalObstacleProp(ground: Graphics, obs: MapObstacle): void {
+  private placeIsoMedievalObstacleProp(ground: Graphics, obs: MapObstacle): void {
     const key = this.resolveObstaclePropKey(obs);
     const tex = this.registry.getMedievalTexture(key);
     if (!tex) {
-      this.drawProceduralObstacle(ground, obs);
+      this.drawIsoProceduralObstacle(ground, obs);
       return;
     }
 
     const rSeed = hash2D(obs.x * 0.13, obs.y * 0.17);
+    const ix = worldToIsoX(obs.x, obs.y);
+    const iy = worldToIsoY(obs.x, obs.y);
 
     if (key === 'prop_castle') {
       const w = obs.width ?? 260;
       const h = obs.height ?? 180;
-      const footY = obs.y + h * 0.42;
+      const hw = w * 0.62;
+      const hh = h * 0.62;
 
-      // Imposing grounded castle cast shadow + courtyard stone apron
+      // Isometric cobblestone courtyard diamond beneath Castle Keep
       ground
-        .roundRect(obs.x - w * 0.64, obs.y - h * 0.48, w * 1.28, h * 1.02, 18)
-        .fill({ color: COMIC_PALETTE.cobbleBaseNum, alpha: 0.65 })
-        .stroke({ width: 3, color: COMIC_PALETTE.inkNum, alpha: 0.6 });
-      ground.ellipse(obs.x + 12, footY + 6, w * 0.62, h * 0.36).fill({
-        color: 0x070d09,
-        alpha: 0.54,
-      });
+        .poly(
+          [
+            worldToIsoX(obs.x - hw, obs.y - hh),
+            worldToIsoY(obs.x - hw, obs.y - hh),
+            worldToIsoX(obs.x + hw, obs.y - hh),
+            worldToIsoY(obs.x + hw, obs.y - hh),
+            worldToIsoX(obs.x + hw, obs.y + hh),
+            worldToIsoY(obs.x + hw, obs.y + hh),
+            worldToIsoX(obs.x - hw, obs.y + hh),
+            worldToIsoY(obs.x - hw, obs.y + hh),
+          ],
+          true,
+        )
+        .fill({ color: COMIC_PALETTE.cobbleBaseNum, alpha: 0.68 })
+        .stroke({ width: 3, color: COMIC_PALETTE.inkNum, alpha: 0.62 });
+
+      // Grounded 2:1 elliptical drop shadow
+      const shR = Math.max(w, h) * 0.6;
+      ground
+        .ellipse(ix + 10, iy + 8, shR * ISO_ELLIPSE_RX, shR * ISO_ELLIPSE_RY)
+        .fill({ color: 0x070d09, alpha: 0.56 });
 
       const sp = new Sprite(tex);
       sp.anchor.set(0.5, 0.74);
-      const targetW = Math.max(w * 1.28, 332);
+      const targetW = Math.max(w * 1.32, 340);
       const sc = targetW / Math.max(1, tex.width);
       sp.scale.set(sc, sc);
-      sp.position.set(obs.x, footY);
-      sp.zIndex = footY;
+      sp.position.set(ix, iy + 18);
+      sp.zIndex = isoDepth(obs.x, obs.y);
       this.ySortedLayer.addChild(sp);
       this.mapPropSprites.push(sp);
       return;
@@ -600,12 +761,11 @@ export class PixiRenderer {
     if (key === 'prop_cottage') {
       const w = obs.width ?? 120;
       const h = obs.height ?? 95;
-      const footY = obs.y + h * 0.38;
+      const shR = Math.max(w, h) * 0.62;
 
-      ground.ellipse(obs.x + 10, footY + 4, w * 0.62, h * 0.44).fill({
-        color: 0x070d09,
-        alpha: 0.5,
-      });
+      ground
+        .ellipse(ix + 8, iy + 6, shR * ISO_ELLIPSE_RX, shR * ISO_ELLIPSE_RY)
+        .fill({ color: 0x070d09, alpha: 0.52 });
 
       const sp = new Sprite(tex);
       sp.anchor.set(0.5, 0.76);
@@ -613,8 +773,8 @@ export class PixiRenderer {
       const sc = targetH / Math.max(1, tex.height);
       const flip = rSeed > 0.55 ? -1 : 1;
       sp.scale.set(flip * sc, sc);
-      sp.position.set(obs.x, footY);
-      sp.zIndex = footY;
+      sp.position.set(ix, iy + 12);
+      sp.zIndex = isoDepth(obs.x, obs.y);
       this.ySortedLayer.addChild(sp);
       this.mapPropSprites.push(sp);
       return;
@@ -622,109 +782,131 @@ export class PixiRenderer {
 
     if (key === 'prop_tree') {
       const r = obs.radius ?? Math.max(obs.width ?? 88, obs.height ?? 88) * 0.5;
-      const footY = obs.y + r * 0.45;
 
-      // Grounded dark leafy canopy shadow
-      ground.ellipse(obs.x + 10, footY + 5, r * 1.38, r * 0.78).fill({
-        color: 0x070d09,
-        alpha: 0.5,
-      });
+      ground
+        .ellipse(ix + 8, iy + 6, r * 1.25 * ISO_ELLIPSE_RX, r * 1.25 * ISO_ELLIPSE_RY)
+        .fill({ color: 0x070d09, alpha: 0.5 });
 
       const sp = new Sprite(tex);
       sp.anchor.set(0.5, 0.78);
-      const targetH = (164 + rSeed * 26) * (r / 48);
-      const clampedH = Math.max(155, Math.min(196, targetH));
+      const targetH = (166 + rSeed * 26) * (r / 48);
+      const clampedH = Math.max(156, Math.min(198, targetH));
       const sc = clampedH / Math.max(1, tex.height);
       const flip = rSeed > 0.5 ? -1 : 1;
       sp.scale.set(flip * sc, sc);
-      sp.position.set(obs.x, footY);
-      sp.zIndex = footY;
+      sp.position.set(ix, iy + 10);
+      sp.zIndex = isoDepth(obs.x, obs.y);
       this.ySortedLayer.addChild(sp);
       this.mapPropSprites.push(sp);
       return;
     }
 
-    // prop_barricade (LOW_BARRIER dash-vaultable shortcut!)
+    // prop_barricade (LOW_BARRIER dash-vaultable shortcut projected cleanly along isometric axis!)
     const w = obs.width ?? 170;
     const h = obs.height ?? 38;
-    const horizontal = w >= h;
-    const footY = obs.y + (horizontal ? h * 0.35 : h * 0.42);
+    const hw = w * 0.5;
+    const hh = h * 0.5;
+    const horizontalWorld = w >= h;
 
-    // Subtle glowing electric-cyan (#00F0FF) dashed vault-line chevrons at base so players know it's vaultable!
-    const rx = obs.x - w * 0.5;
-    const ry = obs.y - h * 0.5;
-    ground.roundRect(rx + 4, ry + 6, w, h, 8).fill({ color: 0x070d09, alpha: 0.44 });
-    const dashCount = Math.max(3, Math.floor((horizontal ? w : h) / 34));
+    // Grounded isometric footprint shadow
+    ground
+      .poly(
+        [
+          worldToIsoX(obs.x - hw, obs.y - hh),
+          worldToIsoY(obs.x - hw, obs.y - hh) + 5,
+          worldToIsoX(obs.x + hw, obs.y - hh),
+          worldToIsoY(obs.x + hw, obs.y - hh) + 5,
+          worldToIsoX(obs.x + hw, obs.y + hh),
+          worldToIsoY(obs.x + hw, obs.y + hh) + 5,
+          worldToIsoX(obs.x - hw, obs.y + hh),
+          worldToIsoY(obs.x - hw, obs.y + hh) + 5,
+        ],
+        true,
+      )
+      .fill({ color: 0x070d09, alpha: 0.45 });
+
+    // Glowing electric-cyan (#00F0FF) dashed vault ticks along the exact isometric base edge
+    const majorLen = horizontalWorld ? w : h;
+    const dashCount = Math.max(3, Math.floor(majorLen / 34));
     for (let d = 0; d < dashCount; d++) {
-      const t0 = (d + 0.16) / dashCount;
-      const t1 = (d + 0.7) / dashCount;
-      if (horizontal) {
-        ground
-          .moveTo(rx + w * t0, obs.y + h * 0.5 + 5)
-          .lineTo(rx + w * t1, obs.y + h * 0.5 + 5)
-          .stroke({ width: 3, color: COMIC_PALETTE.cyanNum, alpha: 0.78, cap: 'round' });
-      } else {
-        ground
-          .moveTo(obs.x - w * 0.5 - 5, ry + h * t0)
-          .lineTo(obs.x - w * 0.5 - 5, ry + h * t1)
-          .stroke({ width: 3, color: COMIC_PALETTE.cyanNum, alpha: 0.78, cap: 'round' });
-      }
+      const t0 = (d + 0.16) / dashCount - 0.5;
+      const t1 = (d + 0.7) / dashCount - 0.5;
+      const ax = horizontalWorld ? obs.x + w * t0 : obs.x + hw + 6;
+      const ay = horizontalWorld ? obs.y + hh + 6 : obs.y + h * t0;
+      const bx = horizontalWorld ? obs.x + w * t1 : obs.x + hw + 6;
+      const by = horizontalWorld ? obs.y + hh + 6 : obs.y + h * t1;
+      ground
+        .moveTo(worldToIsoX(ax, ay), worldToIsoY(ax, ay))
+        .lineTo(worldToIsoX(bx, by), worldToIsoY(bx, by))
+        .stroke({ width: 3, color: COMIC_PALETTE.cyanNum, alpha: 0.82, cap: 'round' });
     }
 
+    // `prop_barricade` art naturally angles along +X/-Y isometric diagonal (~-26.5°); mirror for +X/+Y vs -X/+Y!
     const sp = new Sprite(tex);
     sp.anchor.set(0.5, 0.62);
-    if (horizontal) {
-      const sc = Math.max(0.85, Math.min(1.4, (w * 1.06) / Math.max(1, tex.width)));
-      sp.scale.set(sc, sc * 0.86);
-      sp.position.set(obs.x, footY);
-    } else {
-      const sc = Math.max(0.85, Math.min(1.3, (h * 1.02) / Math.max(1, tex.width)));
-      sp.scale.set(sc, sc * 0.85);
-      sp.rotation = Math.PI * 0.5;
-      sp.position.set(obs.x, obs.y);
-    }
-    sp.zIndex = footY;
+    const isoSpan = Math.hypot(
+      horizontalWorld ? w * ISO_SCALE_X : -h * ISO_SCALE_X,
+      horizontalWorld ? w * ISO_SCALE_Y : h * ISO_SCALE_Y,
+    );
+    const sc = Math.max(0.82, Math.min(1.38, (isoSpan * 1.05) / Math.max(1, tex.width)));
+    // Horizontal world obstacle runs (+X) -> iso SE (+x, +y), so flip horizontally to match SE slope;
+    // vertical world obstacle runs (+Y) -> iso SW (-x, +y), matching the sprite's native NE-SW angle!
+    sp.scale.set(horizontalWorld ? -sc : sc, sc * 0.9);
+    sp.position.set(ix, iy + 6);
+    sp.zIndex = isoDepth(obs.x, obs.y);
     this.ySortedLayer.addChild(sp);
     this.mapPropSprites.push(sp);
   }
 
-  private drawProceduralObstacle(g: Graphics, obs: MapObstacle): void {
+  private drawIsoProceduralObstacle(g: Graphics, obs: MapObstacle): void {
     const isSolid = obs.kind === 'SOLID_WALL';
+    const ix = worldToIsoX(obs.x, obs.y);
+    const iy = worldToIsoY(obs.x, obs.y);
 
     if (obs.shape === 'circle') {
       const r = obs.radius ?? 40;
-      const extrude = isSolid ? 18 : 8;
-      g.circle(obs.x + 8, obs.y + 12, r + 2).fill({ color: COMIC_PALETTE.shadowNum, alpha: 0.54 });
-      g.circle(obs.x, obs.y + extrude * 0.45, r)
+      const rx = r * ISO_ELLIPSE_RX;
+      const ry = r * ISO_ELLIPSE_RY;
+      const extrude = isSolid ? 22 : 10;
+      g.ellipse(ix + 6, iy + 8, rx + 2, ry + 2).fill({ color: COMIC_PALETTE.shadowNum, alpha: 0.54 });
+      g.ellipse(ix, iy, rx, ry)
         .fill({ color: COMIC_PALETTE.meadowCurbNum })
         .stroke({ width: 3.5, color: COMIC_PALETTE.inkNum });
-      g.circle(obs.x, obs.y - extrude * 0.25, r)
+      g.ellipse(ix, iy - extrude, rx, ry)
         .fill({ color: isSolid ? 0x22382b : 0x1e2c48 })
         .stroke({ width: 3.5, color: COMIC_PALETTE.inkNum });
       return;
     }
 
-    const w = obs.width ?? 100;
-    const h = obs.height ?? 60;
-    const rx = obs.x - w * 0.5;
-    const ry = obs.y - h * 0.5;
-    const cr = obs.cornerRadius ?? 8;
+    const hw = (obs.width ?? 100) * 0.5;
+    const hh = (obs.height ?? 60) * 0.5;
+    const extrude = isSolid ? 22 : 10;
+    const p0x = worldToIsoX(obs.x - hw, obs.y - hh);
+    const p0y = worldToIsoY(obs.x - hw, obs.y - hh);
+    const p1x = worldToIsoX(obs.x + hw, obs.y - hh);
+    const p1y = worldToIsoY(obs.x + hw, obs.y - hh);
+    const p2x = worldToIsoX(obs.x + hw, obs.y + hh);
+    const p2y = worldToIsoY(obs.x + hw, obs.y + hh);
+    const p3x = worldToIsoX(obs.x - hw, obs.y + hh);
+    const p3y = worldToIsoY(obs.x - hw, obs.y + hh);
 
-    if (isSolid) {
-      const extrude = 16;
-      g.roundRect(rx + 10, ry + 13, w, h, cr).fill({ color: COMIC_PALETTE.shadowNum, alpha: 0.54 });
-      g.roundRect(rx, ry + 6, w, h, cr)
-        .fill({ color: COMIC_PALETTE.meadowCurbNum })
-        .stroke({ width: 3.5, color: COMIC_PALETTE.inkNum });
-      g.roundRect(rx, ry - extrude * 0.5, w, h, cr)
-        .fill({ color: COMIC_PALETTE.cobbleBaseNum })
-        .stroke({ width: 3.5, color: COMIC_PALETTE.inkNum });
-    } else {
-      g.roundRect(rx + 5, ry + 7, w, h, cr).fill({ color: COMIC_PALETTE.shadowNum, alpha: 0.45 });
-      g.roundRect(rx, ry, w, h, cr)
-        .fill({ color: 0x1b2b44 })
-        .stroke({ width: 3, color: COMIC_PALETTE.inkNum });
-    }
+    // Base shadow + extruded box
+    g.poly([p0x, p0y + 6, p1x, p1y + 6, p2x, p2y + 6, p3x, p3y + 6], true).fill({
+      color: COMIC_PALETTE.shadowNum,
+      alpha: 0.5,
+    });
+    g.poly([p3x, p3y, p2x, p2y, p2x, p2y - extrude, p3x, p3y - extrude], true)
+      .fill({ color: COMIC_PALETTE.meadowCurbNum })
+      .stroke({ width: 3, color: COMIC_PALETTE.inkNum });
+    g.poly([p2x, p2y, p1x, p1y, p1x, p1y - extrude, p2x, p2y - extrude], true)
+      .fill({ color: 0x0b120e })
+      .stroke({ width: 3, color: COMIC_PALETTE.inkNum });
+    g.poly(
+      [p0x, p0y - extrude, p1x, p1y - extrude, p2x, p2y - extrude, p3x, p3y - extrude],
+      true,
+    )
+      .fill({ color: isSolid ? COMIC_PALETTE.cobbleBaseNum : 0x1b2b44 })
+      .stroke({ width: 3.5, color: COMIC_PALETTE.inkNum });
   }
 
   handleEvents(events: readonly SimEvent[], settings: VisualSettings): void {
@@ -738,11 +920,15 @@ export class PixiRenderer {
       const ev = events[i]!;
       switch (ev.type) {
         case 'hit': {
-          particles?.spawnHitSparks(ev.x, ev.y, ev.knockbackAngle ?? 0, ev.isCrit);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          const isoAngle =
+            ev.knockbackAngle !== undefined ? worldAngleToIsoAngle(ev.knockbackAngle) : 0;
+          particles?.spawnHitSparks(ix, iy - 12, isoAngle, ev.isCrit);
           hud?.recordDamage(
             ev.enemyId,
-            ev.x,
-            ev.y,
+            ix,
+            iy - 16,
             ev.damage,
             ev.isCrit,
             Boolean(ev.isArmorReduced),
@@ -751,50 +937,61 @@ export class PixiRenderer {
           break;
         }
         case 'crit': {
-          particles?.spawnStarburst(ev.x, ev.y, 1.2, COMIC_PALETTE.goldNum);
-          hud?.spawnCallout(ev.x, ev.y, 'CRIT!', COMIC_PALETTE.gold, 0.92, false);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnStarburst(ix, iy - 12, 1.2, COMIC_PALETTE.goldNum);
+          hud?.spawnCallout(ix, iy - 22, 'CRIT!', COMIC_PALETTE.gold, 0.92, false);
           post?.triggerBurst(2.4, 0.065, settings);
           break;
         }
         case 'kill': {
-          particles?.spawnKillBurst(ev.x, ev.y, ev.isElite, ev.isBoss);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnKillBurst(ix, iy, ev.isElite, ev.isBoss);
           if (ev.isElite) {
             this.addCameraKick(0, -1, 7, settings);
             post?.triggerBurst(3.5, 0.085, settings);
-            hud?.spawnCallout(ev.x, ev.y, 'ELITE DOWN!', COMIC_PALETTE.gold, 1.05, true);
+            hud?.spawnCallout(ix, iy - 26, 'ELITE DOWN!', COMIC_PALETTE.gold, 1.05, true);
           }
           break;
         }
         case 'dash': {
-          const angle = Math.atan2(ev.dirY, ev.dirX);
+          const fromIx = worldToIsoX(ev.fromX, ev.fromY);
+          const fromIy = worldToIsoY(ev.fromX, ev.fromY);
+          const isoDir = worldDirToIsoDir(ev.dirX, ev.dirY, this.isoScratch);
+          const isoAngle = Math.atan2(isoDir.y, isoDir.x);
           cape?.spawnDashGhost(
-            ev.fromX,
-            ev.fromY,
-            ev.dirX,
-            ev.dirY,
+            fromIx,
+            fromIy,
+            isoDir.x || 1,
+            isoDir.y,
             this.lastClassId,
             settings.reducedFlash,
             this.lastMounted,
           );
-          particles?.spawnSkidDecal(ev.fromX, ev.fromY, angle, 1.2);
-          particles?.spawnRingWave(ev.fromX, ev.fromY, 44, COMIC_PALETTE.cyanNum, 0.15);
-          this.addCameraKick(ev.dirX, ev.dirY, 5.5, settings);
+          particles?.spawnSkidDecal(fromIx, fromIy, isoAngle, 1.2);
+          particles?.spawnRingWave(fromIx, fromIy, 44, COMIC_PALETTE.cyanNum, 0.15);
+          this.addCameraKick(isoDir.x, isoDir.y, 5.5, settings);
           post?.triggerBurst(3.8, 0.085, settings);
           break;
         }
         case 'graze': {
-          particles?.spawnRingWave(ev.x, ev.y, 58, COMIC_PALETTE.cyanNum, 0.16);
-          particles?.spawnHitSparks(ev.x, ev.y, Math.random() * Math.PI * 2, true);
-          hud?.spawnCallout(ev.x, ev.y, 'GRAZE!', COMIC_PALETTE.cyan, 1.0, false);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnRingWave(ix, iy, 58, COMIC_PALETTE.cyanNum, 0.16);
+          particles?.spawnHitSparks(ix, iy - 10, Math.random() * Math.PI * 2, true);
+          hud?.spawnCallout(ix, iy - 24, 'GRAZE!', COMIC_PALETTE.cyan, 1.0, false);
           break;
         }
         case 'weapon_fire': {
           if (ev.weaponId === 'arc_cleaver' && !this.registry.hasMedievalAtlas()) {
+            const ix = worldToIsoX(ev.x, ev.y);
+            const iy = worldToIsoY(ev.x, ev.y);
             this.cleaveFlip = !this.cleaveFlip;
             particles?.spawnSmearArc(
-              ev.x,
-              ev.y,
-              ev.angle,
+              ix,
+              iy,
+              worldAngleToIsoAngle(ev.angle),
               ev.evolved ? 142 : 108,
               ev.evolved ? COMIC_PALETTE.gold : COMIC_PALETTE.cyan,
               this.cleaveFlip,
@@ -803,93 +1000,115 @@ export class PixiRenderer {
           break;
         }
         case 'spell_cast': {
-          const angle = Math.atan2(ev.dirY, ev.dirX);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          const isoDir = worldDirToIsoDir(ev.dirX, ev.dirY, this.isoScratch);
+          const isoAngle = Math.atan2(isoDir.y, isoDir.x);
+
           if (ev.spellId === 'cleave_wave' || ev.slot === 'weapon') {
             this.cleaveFlip = !this.cleaveFlip;
             particles?.spawnSmearArc(
-              ev.x,
-              ev.y,
-              angle,
+              ix,
+              iy - 8,
+              isoAngle,
               ev.radius ?? 155,
               COMIC_PALETTE.gold,
               this.cleaveFlip,
             );
-            this.addCameraKick(ev.dirX, ev.dirY, 5.5, settings);
+            this.addCameraKick(isoDir.x, isoDir.y, 5.5, settings);
           } else if (ev.slot === 'offhand') {
             particles?.spawnRingWave(
-              ev.x,
-              ev.y,
+              ix,
+              iy,
               ev.radius ?? 175,
               ev.spellId === 'gravity_well' ? COMIC_PALETTE.violetNum : COMIC_PALETTE.cyanNum,
               0.2,
             );
             this.addCameraKick(0, -1, 5.5, settings);
           } else if (ev.slot === 'mount') {
-            particles?.spawnRingWave(ev.x, ev.y, 110, COMIC_PALETTE.goldNum, 0.22);
-            particles?.spawnSkidDecal(ev.x, ev.y, angle, 1.55);
+            particles?.spawnRingWave(ix, iy, 110, COMIC_PALETTE.goldNum, 0.22);
+            particles?.spawnSkidDecal(ix, iy, isoAngle, 1.55);
             post?.triggerBurst(4.0, 0.09, settings);
-            this.addCameraKick(ev.dirX, ev.dirY, 7.5, settings);
+            this.addCameraKick(isoDir.x, isoDir.y, 7.5, settings);
           }
           break;
         }
         case 'xp_pickup': {
-          particles?.spawnXpStreak(ev.x, ev.y, this.lastHeroX, this.lastHeroY, ev.tier);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnXpStreak(ix, iy, this.lastHeroIsoX, this.lastHeroIsoY - 10, ev.tier);
           break;
         }
         case 'level_up': {
-          particles?.spawnRingWave(ev.x, ev.y, 145, COMIC_PALETTE.goldNum, 0.28);
-          hud?.spawnCallout(ev.x, ev.y, `LEVEL ${ev.level}!`, COMIC_PALETTE.gold, 1.15, true);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnRingWave(ix, iy, 145, COMIC_PALETTE.goldNum, 0.28);
+          hud?.spawnCallout(ix, iy - 30, `LEVEL ${ev.level}!`, COMIC_PALETTE.gold, 1.15, true);
           break;
         }
         case 'evolution': {
-          particles?.spawnStarburst(ev.x, ev.y, 2.3, COMIC_PALETTE.goldNum);
-          particles?.spawnRingWave(ev.x, ev.y, 200, COMIC_PALETTE.cyanNum, 0.3);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnStarburst(ix, iy - 12, 2.3, COMIC_PALETTE.goldNum);
+          particles?.spawnRingWave(ix, iy, 200, COMIC_PALETTE.cyanNum, 0.3);
           post?.triggerBurst(5.2, 0.11, settings);
           this.addCameraKick(0, -1, 9, settings);
-          hud?.spawnCallout(ev.x, ev.y, 'EVOLUTION!', COMIC_PALETTE.gold, 1.3, true);
+          hud?.spawnCallout(ix, iy - 34, 'EVOLUTION!', COMIC_PALETTE.gold, 1.3, true);
           break;
         }
         case 'barrel_explode': {
-          particles?.spawnStarburst(ev.x, ev.y, 2.6, COMIC_PALETTE.chargerAmberNum);
-          particles?.spawnRingWave(ev.x, ev.y, ev.radius, COMIC_PALETTE.goldNum, 0.26);
-          particles?.spawnScorchDecal(ev.x, ev.y, 2.3, 6.5);
-          this.addCameraKick(ev.x - this.lastHeroX, ev.y - this.lastHeroY, 11, settings);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnStarburst(ix, iy - 10, 2.6, COMIC_PALETTE.chargerAmberNum);
+          particles?.spawnRingWave(ix, iy, ev.radius, COMIC_PALETTE.goldNum, 0.26);
+          particles?.spawnScorchDecal(ix, iy, 2.3, 6.5);
+          this.addCameraKick(ix - this.lastHeroIsoX, iy - this.lastHeroIsoY, 11, settings);
           post?.triggerBurst(4.8, 0.1, settings);
           break;
         }
         case 'boss_spawn': {
-          particles?.spawnRingWave(ev.x, ev.y, 260, COMIC_PALETTE.dangerNum, 0.38);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnRingWave(ix, iy, 260, COMIC_PALETTE.dangerNum, 0.38);
           this.addCameraKick(0, 1, 13, settings);
           post?.triggerBurst(6.0, 0.12, settings);
           const bossTitle = ev.bossName ? `${ev.bossName.toUpperCase()}!` : 'FRANKENSTEIN!';
-          hud?.spawnCallout(ev.x, ev.y, bossTitle, COMIC_PALETTE.danger, 1.38, true);
+          hud?.spawnCallout(ix, iy - 52, bossTitle, COMIC_PALETTE.danger, 1.38, true);
           break;
         }
         case 'boss_phase': {
-          particles?.spawnStarburst(ev.x, ev.y, 2.8, COMIC_PALETTE.dangerNum);
-          particles?.spawnRingWave(ev.x, ev.y, 320, COMIC_PALETTE.dangerNum, 0.36);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnStarburst(ix, iy - 28, 2.8, COMIC_PALETTE.dangerNum);
+          particles?.spawnRingWave(ix, iy, 320, COMIC_PALETTE.dangerNum, 0.36);
           this.addCameraKick(0, -1, 14, settings);
           post?.triggerBurst(6.5, 0.12, settings);
-          hud?.spawnCallout(ev.x, ev.y, `PHASE ${ev.phase}!`, COMIC_PALETTE.danger, 1.35, true);
+          hud?.spawnCallout(ix, iy - 56, `PHASE ${ev.phase}!`, COMIC_PALETTE.danger, 1.35, true);
           break;
         }
         case 'boss_defeated': {
-          particles?.spawnKillBurst(ev.x, ev.y, true, true);
-          particles?.spawnRingWave(ev.x, ev.y, 360, COMIC_PALETTE.goldNum, 0.42);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnKillBurst(ix, iy, true, true);
+          particles?.spawnRingWave(ix, iy, 360, COMIC_PALETTE.goldNum, 0.42);
           this.addCameraKick(0, -1, 15, settings);
           post?.triggerBurst(6.5, 0.12, settings);
-          hud?.spawnCallout(ev.x, ev.y, 'BOSS DOWN!', COMIC_PALETTE.gold, 1.4, true);
+          hud?.spawnCallout(ix, iy - 56, 'BOSS DOWN!', COMIC_PALETTE.gold, 1.4, true);
           break;
         }
         case 'portal_open': {
-          particles?.spawnRingWave(ev.x, ev.y, 175, COMIC_PALETTE.emeraldNum, 0.34);
-          hud?.spawnCallout(ev.x, ev.y, 'RIFT OPEN!', COMIC_PALETTE.emerald, 1.25, true);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnRingWave(ix, iy, 175, COMIC_PALETTE.emeraldNum, 0.34);
+          hud?.spawnCallout(ix, iy - 32, 'RIFT OPEN!', COMIC_PALETTE.emerald, 1.25, true);
           break;
         }
         case 'player_hurt': {
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
           particles?.spawnStarburst(
-            ev.x,
-            ev.y,
+            ix,
+            iy - 16,
             1.4,
             ev.shieldAbsorbed ? COMIC_PALETTE.cyanNum : COMIC_PALETTE.dangerNum,
           );
@@ -903,14 +1122,18 @@ export class PixiRenderer {
           break;
         }
         case 'projectile_erased': {
-          particles?.spawnStarburst(ev.x, ev.y, 1.15, COMIC_PALETTE.cyanNum);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          particles?.spawnStarburst(ix, iy - 10, 1.15, COMIC_PALETTE.cyanNum);
           if (ev.count >= 3) {
-            hud?.spawnCallout(ev.x, ev.y, `ERASED ×${ev.count}!`, COMIC_PALETTE.cyan, 1.0, false);
+            hud?.spawnCallout(ix, iy - 22, `ERASED ×${ev.count}!`, COMIC_PALETTE.cyan, 1.0, false);
           }
           break;
         }
         case 'callout': {
-          hud?.spawnCallout(ev.x, ev.y, ev.text, ev.color, ev.scale ?? 1.0, false);
+          const ix = worldToIsoX(ev.x, ev.y);
+          const iy = worldToIsoY(ev.x, ev.y);
+          hud?.spawnCallout(ix, iy - 24, ev.text, ev.color, ev.scale ?? 1.0, false);
           break;
         }
       }
@@ -925,26 +1148,30 @@ export class PixiRenderer {
   }
 
   /**
-   * Clears transient combat visuals and snaps camera cleanly to spawn across runs/Hub swaps.
+   * Clears transient combat visuals and snaps isometric camera cleanly to projected spawn.
    */
-  resetRunVisuals(spawnX: number, spawnY: number): void {
+  resetRunVisuals(spawnWorldX: number, spawnWorldY: number): void {
+    const spawnIsoX = worldToIsoX(spawnWorldX, spawnWorldY);
+    const spawnIsoY = worldToIsoY(spawnWorldX, spawnWorldY);
     this.particleLayer?.clear();
     this.hudRenderer?.clear();
     this.beamVfxLayer.clear();
     this.lootBeamLayer.clear();
     this.eliteAuraLayer.clear();
     this.eliteHpLayer.clear();
-    this.capeRenderer?.reset(spawnX, spawnY);
+    this.capeRenderer?.reset(spawnIsoX, spawnIsoY);
     this.postController?.reset(this.worldContainer);
     this.kickX = 0;
     this.kickY = 0;
     this.kickVx = 0;
     this.kickVy = 0;
-    this.camX = spawnX;
-    this.camY = spawnY;
+    this.camX = spawnIsoX;
+    this.camY = spawnIsoY;
     this.camInitialized = false;
-    this.lastHeroX = spawnX;
-    this.lastHeroY = spawnY;
+    this.lastHeroWorldX = spawnWorldX;
+    this.lastHeroWorldY = spawnWorldY;
+    this.lastHeroIsoX = spawnIsoX;
+    this.lastHeroIsoY = spawnIsoY;
     this.mountSkidAccum = 0;
     this.bossSparkAccum = 0;
   }
@@ -970,23 +1197,30 @@ export class PixiRenderer {
     }
 
     const player = world.player;
-    const heroX = player.prevX + (player.x - player.prevX) * clampedAlpha;
-    const heroY = player.prevY + (player.y - player.prevY) * clampedAlpha;
-    this.lastHeroX = heroX;
-    this.lastHeroY = heroY;
+    const heroWorldX = player.prevX + (player.x - player.prevX) * clampedAlpha;
+    const heroWorldY = player.prevY + (player.y - player.prevY) * clampedAlpha;
+    const heroIsoX = worldToIsoX(heroWorldX, heroWorldY);
+    const heroIsoY = worldToIsoY(heroWorldX, heroWorldY);
+
+    this.lastHeroWorldX = heroWorldX;
+    this.lastHeroWorldY = heroWorldY;
+    this.lastHeroIsoX = heroIsoX;
+    this.lastHeroIsoY = heroIsoY;
     this.lastClassId = player.classId;
     this.lastMounted = player.mountActiveTimer > 0;
 
-    // Periodic ground skid marks during active Warhorse Charge
+    // Periodic Warhorse skid decals in isometric space
     if (player.mountActiveTimer > 0 && world.phase === 'running') {
       this.mountSkidAccum += safeDt;
       if (this.mountSkidAccum >= 0.085) {
         this.mountSkidAccum = 0;
-        const angle =
-          Math.hypot(player.vx, player.vy) > 15
-            ? Math.atan2(player.vy, player.vx)
-            : player.facingAngle;
-        this.particleLayer?.spawnSkidDecal(heroX, heroY + 12, angle, 1.1);
+        const isoVx = worldToIsoX(player.vx, player.vy);
+        const isoVy = worldToIsoY(player.vx, player.vy);
+        const isoAngle =
+          Math.hypot(isoVx, isoVy) > 12
+            ? Math.atan2(isoVy, isoVx)
+            : worldAngleToIsoAngle(player.facingAngle);
+        this.particleLayer?.spawnSkidDecal(heroIsoX, heroIsoY + 4, isoAngle, 1.1);
       }
     } else {
       this.mountSkidAccum = 0.085;
@@ -998,48 +1232,48 @@ export class PixiRenderer {
       if (this.bossSparkAccum >= 0.24) {
         this.bossSparkAccum = 0;
         const a = Math.random() * Math.PI * 2;
-        const bx = world.boss.x;
-        const by = world.boss.y - 42;
+        const bix = worldToIsoX(world.boss.x, world.boss.y);
+        const biy = worldToIsoY(world.boss.x, world.boss.y) - 52;
         this.particleLayer?.spawnHitSparks(
-          bx + Math.cos(a) * 38,
-          by + Math.sin(a) * 28,
+          bix + Math.cos(a) * 38,
+          biy + Math.sin(a) * 28,
           a,
           true,
         );
       }
     }
 
-    // 1. Smooth 60 FPS camera + spring-damped directional kick
-    this.updateCamera(world, heroX, heroY, safeDt);
+    // 1. Smooth 60 FPS isometric camera + spring-damped kick
+    this.updateCamera(world, heroIsoX, heroIsoY, safeDt);
 
-    // 2. Ground Telegraphs, Hazards, Boss Containment Ring, Extraction Pad, Shielder Arcs & Touch Aim Preview
+    // 2. Honest 2:1 Isometric Ground Telegraphs, Hazards, Boss Ring, Extraction Pad, Shielder Arcs & Touch Aim Preview
     this.telegraphRenderer?.render(
       world,
       safeDt,
       this.currentSettings,
-      heroX,
-      heroY,
+      heroWorldX,
+      heroWorldY,
       touchAimPreview,
     );
 
-    // 3. XP Gems & Extraction Loot (Layer 3 — below enemies & bullets)
+    // 3. Isometric XP Gems & Extraction Loot (Layer 3)
     this.renderXpAndLoot(world, clampedAlpha);
 
-    // 4. 2.5D Y-Sorted Undead Horde, Elites, Big Frankenstein Boss, Barrels & Decoys
+    // 4. 2.5D Iso-Depth Sorted Undead Horde, Elites, Big Frankenstein Boss, Barrels & Decoys
     this.renderEntities(world, clampedAlpha);
 
-    // 5. White Plate Knight / Mounted White Armored Warhorse + Verlet Ivory/Gold Cape + Chromatic Dash Ghosts
-    this.renderHero(world, heroX, heroY, safeDt);
+    // 5. White Plate Knight / Mounted Armored Warhorse + Verlet Cape + Dash Ghosts
+    this.renderHero(world, heroWorldX, heroWorldY, heroIsoX, heroIsoY, safeDt);
 
-    // 6. Ultra-Visible Fast Skill VFX & Top-Layer Enemy `vfx_danger_orb` (Layers 6 & 7)
+    // 6. Ultra-Visible Isometric Skill VFX & Top-Layer Enemy `vfx_danger_orb` (Layers 6 & 7)
     this.renderProjectiles(world, clampedAlpha);
 
-    // 7. Update Batched Particles, Smear Arcs, Shockwaves, Lightning, Foot-Ring, Damage Numbers, Compass & Post-FX
+    // 7. Update Batched Particles, Smear Arcs, Shockwaves, Lightning, Iso Foot-Ring, Damage Numbers, Compass & Post-FX
     this.particleLayer?.update(safeDt, this.currentSettings);
     this.hudRenderer?.update(
       world,
-      heroX,
-      heroY,
+      heroIsoX,
+      heroIsoY,
       this.camX,
       this.camY,
       this.viewWidth,
@@ -1113,11 +1347,14 @@ export class PixiRenderer {
     }
   }
 
-  private updateCamera(world: ISimWorld, heroX: number, heroY: number, dt: number): void {
-    const lookX = Math.cos(world.player.aimAngle) * 26;
-    const lookY = Math.sin(world.player.aimAngle) * 18;
-    const targetX = heroX + lookX;
-    const targetY = heroY + lookY;
+  private updateCamera(world: ISimWorld, heroIsoX: number, heroIsoY: number, dt: number): void {
+    const isoAim = worldDirToIsoDir(
+      Math.cos(world.player.aimAngle),
+      Math.sin(world.player.aimAngle),
+      this.isoScratch,
+    );
+    const targetX = heroIsoX + isoAim.x * 28;
+    const targetY = heroIsoY + isoAim.y * 18;
 
     if (!this.camInitialized) {
       this.camX = targetX;
@@ -1129,15 +1366,15 @@ export class PixiRenderer {
       this.camY += (targetY - this.camY) * follow;
     }
 
-    const zoom = this.worldZoom || 1;
-    const visW = this.viewWidth / zoom;
-    const visH = this.viewHeight / zoom;
-    const padX = Math.max(0, world.map.width * 0.5 - visW * 0.44);
-    const padY = Math.max(0, world.map.height * 0.5 - visH * 0.44);
-    const midX = world.map.width * 0.5;
-    const midY = world.map.height * 0.5;
-    this.camX = Math.max(midX - padX - 110, Math.min(midX + padX + 110, this.camX));
-    this.camY = Math.max(midY - padY - 90, Math.min(midY + padY + 90, this.camY));
+    // Soft diamond-safe clamp: covers entire projected diamond plateau without ever clipping Castle/Hamlet!
+    const W = world.map.width;
+    const H = world.map.height;
+    const minIsoX = worldToIsoX(0, H) - 180;
+    const maxIsoX = worldToIsoX(W, 0) + 180;
+    const minIsoY = worldToIsoY(0, 0) - 220;
+    const maxIsoY = worldToIsoY(W, H) + 200;
+    this.camX = Math.max(minIsoX, Math.min(maxIsoX, this.camX));
+    this.camY = Math.max(minIsoY, Math.min(maxIsoY, this.camY));
 
     const springK = 220;
     const damping = 18;
@@ -1156,6 +1393,7 @@ export class PixiRenderer {
       this.kickVy = 0;
     }
 
+    const zoom = this.worldZoom || 1;
     const shakeX = this.currentSettings.screenShake ? this.kickX : 0;
     const shakeY = this.currentSettings.screenShake ? this.kickY : 0;
     this.worldContainer.scale.set(zoom, zoom);
@@ -1168,10 +1406,8 @@ export class PixiRenderer {
   private renderXpAndLoot(world: ISimWorld, alpha: number): void {
     const gems = world.xpGems;
     const invZoom = 1 / (this.worldZoom || 1);
-    const viewMinX = this.camX - this.viewWidth * 0.56 * invZoom;
-    const viewMaxX = this.camX + this.viewWidth * 0.56 * invZoom;
-    const viewMinY = this.camY - this.viewHeight * 0.56 * invZoom;
-    const viewMaxY = this.camY + this.viewHeight * 0.56 * invZoom;
+    const halfW = this.viewWidth * 0.56 * invZoom + 60;
+    const halfH = this.viewHeight * 0.56 * invZoom + 60;
 
     const tex1 = this.registry.getTexture('xp_tier_1');
     const tex2 = this.registry.getTexture('xp_tier_2');
@@ -1181,13 +1417,15 @@ export class PixiRenderer {
     for (let i = 0; i < gems.length; i++) {
       const gem = gems[i]!;
       if (!gem.active) continue;
-      const gx = gem.prevX + (gem.x - gem.prevX) * alpha;
-      const gy = gem.prevY + (gem.y - gem.prevY) * alpha;
-      if (gx < viewMinX || gx > viewMaxX || gy < viewMinY || gy > viewMaxY) continue;
+      const wx = gem.prevX + (gem.x - gem.prevX) * alpha;
+      const wy = gem.prevY + (gem.y - gem.prevY) * alpha;
+      const ix = worldToIsoX(wx, wy);
+      const iy = worldToIsoY(wx, wy);
+      if (Math.abs(ix - this.camX) > halfW || Math.abs(iy - this.camY) > halfH) continue;
 
       const s = acquireSprite(this.xpPool);
       s.texture = gem.tier === 3 ? tex3 : gem.tier === 2 ? tex2 : tex1;
-      s.position.set(gx, gy);
+      s.position.set(ix, iy);
       s.rotation = 0;
       s.tint = 0xffffff;
       s.alpha = 0.96;
@@ -1202,7 +1440,9 @@ export class PixiRenderer {
     for (let i = 0; i < drops.length; i++) {
       const d = drops[i]!;
       if (!d.active) continue;
-      if (d.x < viewMinX || d.x > viewMaxX || d.y < viewMinY || d.y > viewMaxY) continue;
+      const ix = worldToIsoX(d.x, d.y);
+      const iy = worldToIsoY(d.x, d.y);
+      if (Math.abs(ix - this.camX) > halfW || Math.abs(iy - this.camY) > halfH) continue;
 
       const key: SpriteKey =
         d.kind === 'blueprint'
@@ -1218,7 +1458,7 @@ export class PixiRenderer {
       const bob = Math.sin(this.animClock * 5 + d.id) * 2.5;
       const s = acquireSprite(this.lootPool);
       s.texture = this.registry.getTexture(key);
-      s.position.set(d.x, d.y + bob);
+      s.position.set(ix, iy + bob);
       s.rotation = 0;
       s.scale.set(1.06, 1.06);
       s.alpha = 1;
@@ -1231,12 +1471,12 @@ export class PixiRenderer {
               ? COMIC_PALETTE.violetNum
               : COMIC_PALETTE.goldNum;
         beams
-          .moveTo(d.x, d.y)
-          .lineTo(d.x, d.y - 98)
+          .moveTo(ix, iy)
+          .lineTo(ix, iy - 102)
           .stroke({ width: 8, color: beamCol, alpha: 0.24 });
         beams
-          .moveTo(d.x, d.y)
-          .lineTo(d.x, d.y - 112)
+          .moveTo(ix, iy)
+          .lineTo(ix, iy - 116)
           .stroke({ width: 2.6, color: COMIC_PALETTE.paperWhiteNum, alpha: 0.78 });
       }
     }
@@ -1262,10 +1502,8 @@ export class PixiRenderer {
 
   private renderEntities(world: ISimWorld, alpha: number): void {
     const invZoom = 1 / (this.worldZoom || 1);
-    const viewMinX = this.camX - this.viewWidth * 0.58 * invZoom;
-    const viewMaxX = this.camX + this.viewWidth * 0.58 * invZoom;
-    const viewMinY = this.camY - this.viewHeight * 0.58 * invZoom;
-    const viewMaxY = this.camY + this.viewHeight * 0.58 * invZoom;
+    const halfW = this.viewWidth * 0.58 * invZoom + 120;
+    const halfH = this.viewHeight * 0.58 * invZoom + 140;
 
     const shadowTex = this.registry.getTexture('fx_shadow');
     const useMedieval = this.registry.hasMedievalAtlas();
@@ -1274,27 +1512,29 @@ export class PixiRenderer {
     auraG.clear();
     hpG.clear();
 
-    // Stepped 12 FPS comic stride clock ("On 5s") riding cleanly on smooth 60 FPS positions
     const comicStepFrame = Math.floor(this.animClock * 12);
 
-    // 1. Undead Horde & Elites (2.5D Y-Sorted inside ySortedLayer!)
+    // 1. Undead Horde & Elites (projected to 2:1 iso + sorted cleanly by `isoDepth(wx, wy)`!)
     const enemies = world.enemies;
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i]!;
       if (!e.active || e.role === 'boss') continue;
 
-      const ex = e.prevX + (e.x - e.prevX) * alpha;
-      const ey = e.prevY + (e.y - e.prevY) * alpha;
-      if (ex < viewMinX || ex > viewMaxX || ey < viewMinY || ey > viewMaxY) continue;
+      const ewx = e.prevX + (e.x - e.prevX) * alpha;
+      const ewy = e.prevY + (e.y - e.prevY) * alpha;
+      const eix = worldToIsoX(ewx, ewy);
+      const eiy = worldToIsoY(ewx, ewy);
+      if (Math.abs(eix - this.camX) > halfW || Math.abs(eiy - this.camY) > halfH) continue;
 
-      const footY = ey + e.radius * 0.52;
+      const depth = isoDepth(ewx, ewy);
 
-      // Grounded comic drop shadow
+      // Grounded 2:1 elliptical drop shadow
       const sh = acquireSprite(this.shadowPool);
       sh.texture = shadowTex;
-      sh.position.set(ex + 3, footY + 3);
-      const shScale = Math.max(0.62, (e.radius * 2.05) / 44);
-      sh.scale.set(shScale, shScale);
+      sh.position.set(eix + 2, eiy + 4);
+      const shScaleX = Math.max(0.65, (e.radius * 2.1 * ISO_ELLIPSE_RX) / 44);
+      const shScaleY = Math.max(0.55, (e.radius * 2.1 * ISO_ELLIPSE_RY) / 24);
+      sh.scale.set(shScaleX, shScaleY);
       sh.alpha = 0.72;
 
       const isFlashing = e.hitFlashTimer > 0 && !this.currentSettings.reducedFlash;
@@ -1311,6 +1551,10 @@ export class PixiRenderer {
         fuseBoost = 1.18 + ((comicStepFrame & 1) === 0 ? 0.16 : 0);
       }
 
+      // Isometric horizontal facing component so characters ALWAYS face their screen travel direction!
+      const isoFaceX = worldToIsoX(Math.cos(e.facingAngle), Math.sin(e.facingAngle));
+      const isoVx = worldToIsoX(e.vx, e.vy);
+
       if (useMedieval) {
         const mKey = this.registry.getMedievalEnemyKey(e.role, e.defId);
         const tex =
@@ -1319,31 +1563,29 @@ export class PixiRenderer {
             : this.registry.getMedievalTexture(mKey)) ?? this.registry.getTexture('enemy_swarmer');
 
         s.texture = tex;
-        s.anchor.set(0.5, 0.72);
+        s.anchor.set(0.5, 0.74);
 
-        // Vampire subtle eerie levitation hover!
         if (e.role === 'sniper') {
-          hopY = -5 + Math.sin(this.animClock * 4.5 + e.id) * 3.5;
+          hopY = -6 + Math.sin(this.animClock * 4.5 + e.id) * 3.5;
         }
 
         const targetH = this.getMedievalEnemyTargetHeight(e) * fuseBoost;
         const targetScale = targetH / Math.max(24, tex.height);
 
-        // Upright 2.5D L/R flip (Sentinel sprite naturally faces left; all others face right!)
         const naturalLeft = mKey === 'enemy_sentinel';
-        const wantsLeft = Math.cos(e.facingAngle) < -0.12;
+        const wantsLeft = isoFaceX < -0.05;
         const flipX = naturalLeft ? (wantsLeft ? 1 : -1) : wantsLeft ? -1 : 1;
 
-        s.position.set(ex, footY + hopY);
+        s.position.set(eix, eiy + 6 + hopY);
         s.rotation =
           e.role === 'charger' && e.state === 'charge'
             ? flipX * 0.12
-            : e.vx * 0.00045;
+            : isoVx * 0.00045;
         s.scale.set(
           flipX * targetScale * e.squashX * wobbleSx,
           targetScale * e.squashY * wobbleSy,
         );
-        s.zIndex = footY;
+        s.zIndex = depth;
       } else {
         const key = this.registry.getEnemyKey(e.role, e.defId);
         const tex = isFlashing ? this.registry.getFlashTexture(key) : this.registry.getTexture(key);
@@ -1352,19 +1594,19 @@ export class PixiRenderer {
         const targetScale = ((e.radius * 2.15) / Math.max(20, tex.width)) * fuseBoost;
         const dirFacing = e.role === 'charger' || e.role === 'shielder';
 
-        s.position.set(ex, ey + hopY);
+        s.position.set(eix, eiy + hopY);
         if (dirFacing) {
-          s.rotation = e.facingAngle;
+          s.rotation = worldAngleToIsoAngle(e.facingAngle);
           s.scale.set(targetScale * e.squashX * wobbleSx, targetScale * e.squashY * wobbleSy);
         } else {
-          const flipX = Math.cos(e.facingAngle) < -0.15 ? -1 : 1;
-          s.rotation = e.vx * 0.0007;
+          const flipX = isoFaceX < -0.05 ? -1 : 1;
+          s.rotation = isoVx * 0.0007;
           s.scale.set(
             flipX * targetScale * e.squashX * wobbleSx,
             targetScale * e.squashY * wobbleSy,
           );
         }
-        s.zIndex = footY;
+        s.zIndex = depth;
       }
 
       if (isFlashing) {
@@ -1381,7 +1623,7 @@ export class PixiRenderer {
       s.alpha = 1;
 
       if (e.isElite) {
-        this.drawEliteChrome(auraG, hpG, e, ex, ey, footY, useMedieval);
+        this.drawEliteChrome(auraG, hpG, e, eix, eiy, useMedieval);
       }
     }
 
@@ -1392,15 +1634,19 @@ export class PixiRenderer {
     // 2. Big Frankenstein Boss (4-pose state machine, towering ~178px scale!)
     const boss = world.boss;
     if (boss.active && this.bossSprite && this.bossShadowSprite) {
-      const bx = boss.prevX + (boss.x - boss.prevX) * alpha;
-      const by = boss.prevY + (boss.y - boss.prevY) * alpha;
-      const bossFootY = by + boss.radius * 0.56;
+      const bwx = boss.prevX + (boss.x - boss.prevX) * alpha;
+      const bwy = boss.prevY + (boss.y - boss.prevY) * alpha;
+      const bix = worldToIsoX(bwx, bwy);
+      const biy = worldToIsoY(bwx, bwy);
+      const bDepth = isoDepth(bwx, bwy);
       const bFlashing = boss.hitFlashTimer > 0 && !this.currentSettings.reducedFlash;
 
       this.bossShadowSprite.visible = true;
-      this.bossShadowSprite.position.set(bx + 8, bossFootY + 4);
-      const bShScale = (boss.radius * 2.55) / 44;
-      this.bossShadowSprite.scale.set(bShScale, bShScale);
+      this.bossShadowSprite.position.set(bix + 6, biy + 6);
+      this.bossShadowSprite.scale.set(
+        (boss.radius * 2.4 * ISO_ELLIPSE_RX) / 44,
+        (boss.radius * 2.4 * ISO_ELLIPSE_RY) / 24,
+      );
 
       this.bossSprite.visible = true;
       const bBeat = comicStepFrame & 3;
@@ -1415,17 +1661,16 @@ export class PixiRenderer {
         this.bossSprite.texture = bTex;
         this.bossSprite.anchor.set(0.5, 0.78);
 
-        // Lock consistent scale by 260px canonical boss sheet height so boots stay planted across all 4 poses!
         const baseScale = 178 / 260;
-        const flipX = this.lastHeroX < bx - 12 ? -1 : 1;
+        const flipX = this.lastHeroIsoX < bix - 10 ? -1 : 1;
         const scaleX = flipX * baseScale * (boss.patternState === 'staggered' ? 1.1 : 1);
         const scaleY = baseScale * (boss.patternState === 'staggered' ? 0.9 : 1);
 
-        this.bossSprite.position.set(bx, bossFootY + stompY);
+        this.bossSprite.position.set(bix, biy + 10 + stompY);
         this.bossSprite.rotation =
           boss.patternState === 'staggered' ? Math.sin(this.animClock * 24) * 0.12 : 0;
         this.bossSprite.scale.set(scaleX, scaleY);
-        this.bossSprite.zIndex = bossFootY;
+        this.bossSprite.zIndex = bDepth;
       } else {
         const bTex = bFlashing
           ? this.registry.getFlashTexture('boss_bailiff')
@@ -1433,37 +1678,45 @@ export class PixiRenderer {
         this.bossSprite.texture = bTex;
         this.bossSprite.anchor.set(0.5, 0.5);
         const baseScale = (boss.radius * 2.3) / Math.max(40, bTex.width);
-        this.bossSprite.position.set(bx, by + stompY);
+        this.bossSprite.position.set(bix, biy + stompY);
         this.bossSprite.scale.set(baseScale, baseScale);
-        this.bossSprite.zIndex = bossFootY;
+        this.bossSprite.zIndex = bDepth;
       }
 
       this.bossSprite.tint =
         !bFlashing && boss.phase === 2 && (comicStepFrame & 2) === 0 ? 0xffd1e3 : 0xffffff;
 
-      // Grounded Boss Power Ring (Phase 1 Gold -> Phase 2 High-Voltage Magenta)
+      // Grounded 2:1 Boss Power Ellipse (Phase 1 Gold -> Phase 2 High-Voltage Magenta)
       const auraCol = boss.phase === 2 ? COMIC_PALETTE.dangerNum : COMIC_PALETTE.goldNum;
-      auraG
-        .circle(bx, bossFootY, boss.radius + 14)
-        .stroke({ width: 5.5, color: COMIC_PALETTE.inkNum, alpha: 0.85 });
-      auraG
-        .circle(bx, bossFootY, boss.radius + 14)
-        .stroke({ width: 3, color: auraCol, alpha: 0.94 });
+      const brx = (boss.radius + 14) * ISO_ELLIPSE_RX;
+      const bry = (boss.radius + 14) * ISO_ELLIPSE_RY;
+      auraG.ellipse(bix, biy + 2, brx, bry).stroke({
+        width: 5.5,
+        color: COMIC_PALETTE.inkNum,
+        alpha: 0.85,
+      });
+      auraG.ellipse(bix, biy + 2, brx, bry).stroke({
+        width: 3,
+        color: auraCol,
+        alpha: 0.94,
+      });
     } else if (this.bossSprite && this.bossShadowSprite) {
       this.bossSprite.visible = false;
       this.bossShadowSprite.visible = false;
     }
 
-    // 3. Explosive Pitch Oil Barrels (`prop_barrel`) & Cape Decoys (2.5D Y-Sorted!)
+    // 3. Explosive Pitch Oil Barrels (`prop_barrel`) & Cape Decoys (2.5D Iso-Depth Sorted!)
     const barrelTex = useMedieval ? this.registry.getMedievalTexture('prop_barrel') : null;
     for (let i = 0; i < world.interactables.length; i++) {
       const item = world.interactables[i]!;
       if (item.kind !== 'EXPLOSIVE_PYLON' || !item.active) continue;
-      if (item.x < viewMinX || item.x > viewMaxX || item.y < viewMinY || item.y > viewMaxY) continue;
+      const ix = worldToIsoX(item.x, item.y);
+      const iy = worldToIsoY(item.x, item.y);
+      if (Math.abs(ix - this.camX) > halfW || Math.abs(iy - this.camY) > halfH) continue;
 
       const s = acquireSprite(this.interactablePool);
       const isArmed = item.armedTimer > 0;
-      const footY = item.y + 12;
+      const depth = isoDepth(item.x, item.y);
 
       if (barrelTex) {
         s.texture = barrelTex;
@@ -1471,19 +1724,23 @@ export class PixiRenderer {
         const baseSc = 64 / Math.max(1, barrelTex.height);
         const pulse = isArmed ? 1.12 + (comicStepFrame & 1) * 0.16 : 1;
         s.scale.set(baseSc * pulse, baseSc * pulse);
-        s.position.set(item.x, footY);
+        s.position.set(ix, iy + 6);
         s.rotation = isArmed ? ((comicStepFrame & 1) === 0 ? -0.08 : 0.08) : 0;
-        s.tint = isArmed ? ((comicStepFrame & 1) === 0 ? COMIC_PALETTE.goldNum : COMIC_PALETTE.dangerNum) : 0xffffff;
-        s.zIndex = footY;
+        s.tint = isArmed
+          ? (comicStepFrame & 1) === 0
+            ? COMIC_PALETTE.goldNum
+            : COMIC_PALETTE.dangerNum
+          : 0xffffff;
+        s.zIndex = depth;
       } else {
         s.texture = this.registry.getTexture(isArmed ? 'pylon_armed' : 'pylon_idle');
         s.anchor.set(0.5, 0.5);
         const pulse = isArmed ? 1.08 + (comicStepFrame & 1) * 0.12 : 1;
         s.scale.set(pulse, pulse);
-        s.position.set(item.x, item.y);
+        s.position.set(ix, iy);
         s.rotation = 0;
         s.tint = 0xffffff;
-        s.zIndex = footY;
+        s.zIndex = depth;
       }
       s.alpha = 1;
     }
@@ -1491,6 +1748,8 @@ export class PixiRenderer {
     for (let i = 0; i < world.decoys.length; i++) {
       const dec = world.decoys[i]!;
       if (!dec.active) continue;
+      const ix = worldToIsoX(dec.x, dec.y);
+      const iy = worldToIsoY(dec.x, dec.y);
       const s = acquireSprite(this.interactablePool);
       const decoyTex = useMedieval
         ? this.registry.getMedievalFlashTexture('hero_knight_idle')
@@ -1498,15 +1757,15 @@ export class PixiRenderer {
       s.texture = decoyTex ?? this.registry.getTexture('fx_decoy');
       s.anchor.set(0.5, decoyTex ? 0.72 : 0.5);
       const sc = decoyTex ? 70 / Math.max(1, decoyTex.height) : 1.05;
-      s.position.set(dec.x, dec.y + (decoyTex ? 10 : 0));
+      s.position.set(ix, iy + (decoyTex ? 8 : 0));
       s.scale.set(sc, sc);
       s.rotation = 0;
       s.tint = decoyTex ? COMIC_PALETTE.cyanNum : 0xffffff;
       s.alpha = (comicStepFrame & 1) === 0 ? 0.85 : 0.55;
-      s.zIndex = dec.y + 10;
+      s.zIndex = isoDepth(dec.x, dec.y);
 
       auraG
-        .circle(dec.x, dec.y, dec.tauntRadius)
+        .ellipse(ix, iy, dec.tauntRadius * ISO_ELLIPSE_RX, dec.tauntRadius * ISO_ELLIPSE_RY)
         .stroke({ width: 2.2, color: COMIC_PALETTE.cyanNum, alpha: 0.28 });
     }
     finalizePool(this.interactablePool);
@@ -1516,20 +1775,27 @@ export class PixiRenderer {
     auraG: Graphics,
     hpG: Graphics,
     e: EnemyState,
-    x: number,
-    y: number,
-    footY: number,
+    eix: number,
+    eiy: number,
     useMedieval: boolean,
   ): void {
     const r = e.radius + 9;
-    auraG.circle(x, footY, r).stroke({ width: 5, color: COMIC_PALETTE.inkNum, alpha: 0.85 });
-    auraG.circle(x, footY, r).stroke({ width: 2.6, color: COMIC_PALETTE.dangerNum, alpha: 0.94 });
-    auraG.circle(x, footY, r - 3).stroke({ width: 1.5, color: COMIC_PALETTE.paperWhiteNum, alpha: 0.88 });
+    const rx = r * ISO_ELLIPSE_RX;
+    const ry = r * ISO_ELLIPSE_RY;
+    auraG.ellipse(eix, eiy + 2, rx, ry).stroke({ width: 5, color: COMIC_PALETTE.inkNum, alpha: 0.85 });
+    auraG.ellipse(eix, eiy + 2, rx, ry).stroke({ width: 2.6, color: COMIC_PALETTE.dangerNum, alpha: 0.94 });
+    auraG.ellipse(eix, eiy + 2, Math.max(2, rx - 3), Math.max(1, ry - 1.5)).stroke({
+      width: 1.5,
+      color: COMIC_PALETTE.paperWhiteNum,
+      alpha: 0.88,
+    });
 
     const bw = Math.max(48, e.radius * 2.3);
     const bh = 6;
-    const bx = x - bw * 0.5;
-    const by = useMedieval ? footY - this.getMedievalEnemyTargetHeight(e) * 0.85 - 10 : y - e.radius - 18;
+    const bx = eix - bw * 0.5;
+    const by = useMedieval
+      ? eiy - this.getMedievalEnemyTargetHeight(e) * 0.82 - 12
+      : eiy - e.radius - 18;
     const ratio = e.maxHp > 0 ? Math.max(0, Math.min(1, e.hp / e.maxHp)) : 0;
 
     hpG.rect(bx - 1.5, by - 1.5, bw + 3, bh + 3).fill({ color: COMIC_PALETTE.inkNum });
@@ -1537,7 +1803,14 @@ export class PixiRenderer {
     hpG.rect(bx, by, bw * ratio, bh).fill({ color: COMIC_PALETTE.dangerNum });
   }
 
-  private renderHero(world: ISimWorld, heroX: number, heroY: number, dt: number): void {
+  private renderHero(
+    world: ISimWorld,
+    heroWorldX: number,
+    heroWorldY: number,
+    heroIsoX: number,
+    heroIsoY: number,
+    dt: number,
+  ): void {
     const player = world.player;
     const hero = this.heroSprite;
     const shadow = this.heroShadowSprite;
@@ -1547,36 +1820,38 @@ export class PixiRenderer {
 
     const useMedieval = this.registry.hasMedievalAtlas();
     const isMounted = player.mountActiveTimer > 0;
-    const heroFootY = heroY + 12;
+    const heroDepth = isoDepth(heroWorldX, heroWorldY);
 
-    // Update Verlet Ivory/Gold Cape, Mounted Ram Cone & Chromatic Knight Dash Ghosts
-    this.capeRenderer?.update(player, heroX, heroY, dt, this.currentSettings.reducedFlash);
+    // Update Verlet Ivory/Gold Cape, Mounted Ram Cone & Chromatic Knight Dash Ghosts in iso space
+    this.capeRenderer?.update(player, heroIsoX, heroIsoY, dt, this.currentSettings.reducedFlash);
     if (this.capeRenderer) {
-      this.capeRenderer.underHeroContainer.zIndex = heroFootY - 1;
-      this.capeRenderer.overHeroContainer.zIndex = heroFootY + 2;
+      this.capeRenderer.underHeroContainer.zIndex = heroDepth - 2;
+      this.capeRenderer.overHeroContainer.zIndex = heroDepth + 2;
     }
 
-    const speed = Math.hypot(player.vx, player.vy);
+    const isoVx = worldToIsoX(player.vx, player.vy);
+    const isoVy = worldToIsoY(player.vx, player.vy);
+    const isoSpeed = Math.hypot(isoVx, isoVy);
     const stepBeat = Math.floor(this.animClock * 14) & 3;
     const runHop =
-      speed > 25 && player.dashActiveTimer <= 0 && !isMounted
+      isoSpeed > 20 && player.dashActiveTimer <= 0 && !isMounted
         ? stepBeat === 1 || stepBeat === 3
           ? -3.5
           : 0
         : 0;
 
-    shadow.position.set(heroX + 3, heroFootY + 3);
-    shadow.scale.set(isMounted ? 1.9 : 1.2, isMounted ? 1.25 : 1.05);
+    shadow.position.set(heroIsoX + 2, heroIsoY + 5);
+    shadow.scale.set(isMounted ? 1.95 : 1.18, isMounted ? 1.15 : 0.95);
 
     const flashing = player.hitFlashTimer > 0 && !this.currentSettings.reducedFlash;
-    const moveOrAimCos =
-      isMounted && speed > 15 ? player.vx : Math.cos(player.aimAngle);
-    const facingLeft = moveOrAimCos < -0.1;
+    const isoAimX = worldToIsoX(Math.cos(player.aimAngle), Math.sin(player.aimAngle));
+    const facingSourceX = isMounted && isoSpeed > 14 ? isoVx : isoAimX;
+    const facingLeft = facingSourceX < -0.05;
     const flipX = facingLeft ? -1 : 1;
+    const isoAimAngle = worldAngleToIsoAngle(player.aimAngle);
 
     if (useMedieval) {
       if (isMounted) {
-        // 2-Frame Animated Galloping Mounted White Armored Warhorse (toggles every 95ms!)
         const gallopFrame = Math.floor(this.animClock / 0.095) % 2;
         const mKey: MedievalSpriteKey = gallopFrame === 0 ? 'mount_mounted_1' : 'mount_mounted_2';
         const mTex =
@@ -1585,19 +1860,17 @@ export class PixiRenderer {
             : this.registry.getMedievalTexture(mKey)) ?? this.registry.getTexture('hero_vanguard');
 
         hero.texture = mTex;
-        // Foot-anchor both frames cleanly by constant 210px horse width so hooves never pop vertically!
         hero.anchor.set(0.5, 0.78);
         const baseScale = 108 / 210;
         const gallopBob = gallopFrame === 0 ? -3 : 0;
         const stretchX = player.dashActiveTimer > 0 ? 1.18 : 1.02;
         const stretchY = player.dashActiveTimer > 0 ? 0.86 : 0.99;
 
-        hero.position.set(heroX, heroFootY + gallopBob);
+        hero.position.set(heroIsoX, heroIsoY + 8 + gallopBob);
         hero.scale.set(flipX * baseScale * stretchX, baseScale * stretchY);
-        hero.rotation = player.vy * 0.00025 * flipX;
+        hero.rotation = isoVy * 0.0003 * flipX;
         hero.tint = 0xffffff;
       } else {
-        // White Plate Knight on foot: `hero_knight_dash` during Dash, `hero_knight_idle` otherwise!
         const kKey: MedievalSpriteKey =
           player.dashActiveTimer > 0 ? 'hero_knight_dash' : 'hero_knight_idle';
         const kTex =
@@ -1614,15 +1887,14 @@ export class PixiRenderer {
         if (player.dashActiveTimer > 0) {
           sx *= 1.18;
           sy *= 0.88;
-        } else if (speed > 25 && stepBeat === 2) {
+        } else if (isoSpeed > 20 && stepBeat === 2) {
           sx *= 1.06;
           sy *= 0.94;
         }
 
-        hero.position.set(heroX, heroFootY + runHop);
+        hero.position.set(heroIsoX, heroIsoY + 8 + runHop);
         hero.scale.set(sx, sy);
-        hero.rotation = player.dashActiveTimer > 0 ? flipX * 0.08 : player.vx * 0.0004;
-        // Subtle class specular trim while keeping White Paladin pure gleaming ivory (#FFFFFF)!
+        hero.rotation = player.dashActiveTimer > 0 ? flipX * 0.08 : isoVx * 0.0004;
         hero.tint = flashing
           ? 0xffffff
           : player.classId === 'arc_smith'
@@ -1632,12 +1904,10 @@ export class PixiRenderer {
               : 0xffffff;
       }
 
-      hero.zIndex = heroFootY;
+      hero.zIndex = heroDepth;
       hero.alpha =
         player.invulnTimer > 0 && player.dashActiveTimer <= 0 && (stepBeat & 1) === 0 ? 0.55 : 1;
 
-      // White Knight & Mounted Warhorse ALREADY hold their big white sword & big white shield!
-      // Only show extra floating gear sockets when alternate blueprint gear is equipped on foot.
       const showAltWeapon = !isMounted && player.equippedGear.weapon !== 'arc_cleaver';
       const showAltOffhand =
         !isMounted &&
@@ -1648,37 +1918,39 @@ export class PixiRenderer {
       offhandSp.visible = showAltOffhand;
 
       if (showAltWeapon) {
-        const weaponKey = this.registry.getGearKey(player.equippedGear.weapon) ?? 'gear_ricochet_repeater';
+        const weaponKey =
+          this.registry.getGearKey(player.equippedGear.weapon) ?? 'gear_ricochet_repeater';
         if (weaponKey !== this.lastWeaponKey) {
           weaponSp.texture = this.registry.getTexture(weaponKey);
           this.lastWeaponKey = weaponKey;
         }
         weaponSp.position.set(
-          heroX + Math.cos(player.aimAngle) * 20,
-          heroY - 6 + Math.sin(player.aimAngle) * 14,
+          heroIsoX + Math.cos(isoAimAngle) * 20,
+          heroIsoY - 10 + Math.sin(isoAimAngle) * 12,
         );
-        weaponSp.rotation = player.aimAngle;
+        weaponSp.rotation = isoAimAngle;
         weaponSp.scale.set(1, facingLeft ? -1 : 1);
-        weaponSp.zIndex = heroFootY + 1;
+        weaponSp.zIndex = heroDepth + 1;
       }
       if (showAltOffhand) {
-        const offhandKey = this.registry.getGearKey(player.equippedGear.offhand) ?? 'gear_vortex_lantern';
+        const offhandKey =
+          this.registry.getGearKey(player.equippedGear.offhand) ?? 'gear_vortex_lantern';
         if (offhandKey !== this.lastOffhandKey) {
           offhandSp.texture = this.registry.getTexture(offhandKey);
           this.lastOffhandKey = offhandKey;
         }
         const orbitBob = Math.sin(this.animClock * 4.5) * 3.5;
         offhandSp.position.set(
-          heroX - Math.cos(player.aimAngle) * 20 + (facingLeft ? 10 : -10),
-          heroY - 18 + orbitBob,
+          heroIsoX - Math.cos(isoAimAngle) * 20 + (facingLeft ? 10 : -10),
+          heroIsoY - 22 + orbitBob,
         );
         offhandSp.rotation = Math.sin(this.animClock * 3) * 0.14;
-        offhandSp.zIndex = heroFootY + 1;
+        offhandSp.zIndex = heroDepth + 1;
       }
       return;
     }
 
-    // Procedural fallback hero rendering (when offline/headless)
+    // Procedural fallback hero rendering (offline/headless)
     const mountLift = isMounted ? -8 : 0;
     const heroKey = this.registry.getHeroKey(player.classId);
     hero.texture = flashing
@@ -1690,14 +1962,14 @@ export class PixiRenderer {
     if (player.dashActiveTimer > 0) {
       sx *= 1.32;
       sy *= 0.76;
-    } else if (speed > 25 && stepBeat === 2) {
+    } else if (isoSpeed > 20 && stepBeat === 2) {
       sx *= 1.06;
       sy *= 0.94;
     }
-    hero.position.set(heroX, heroY + mountLift + runHop);
+    hero.position.set(heroIsoX, heroIsoY + mountLift + runHop);
     hero.scale.set(sx, sy);
-    hero.rotation = player.dashActiveTimer > 0 ? 0 : player.vx * 0.00045;
-    hero.zIndex = heroFootY;
+    hero.rotation = player.dashActiveTimer > 0 ? 0 : isoVx * 0.00045;
+    hero.zIndex = heroDepth;
     hero.alpha =
       player.invulnTimer > 0 && player.dashActiveTimer <= 0 && (stepBeat & 1) === 0 ? 0.55 : 1;
 
@@ -1714,17 +1986,17 @@ export class PixiRenderer {
       this.lastOffhandKey = offhandKey;
     }
     weaponSp.position.set(
-      heroX + Math.cos(player.aimAngle) * 16,
-      heroY + mountLift + runHop + Math.sin(player.aimAngle) * 14 + 2,
+      heroIsoX + Math.cos(isoAimAngle) * 16,
+      heroIsoY + mountLift + runHop + Math.sin(isoAimAngle) * 12,
     );
-    weaponSp.rotation = player.aimAngle;
+    weaponSp.rotation = isoAimAngle;
     weaponSp.scale.set(1, facingLeft ? -1 : 1);
-    weaponSp.zIndex = heroFootY + 1;
+    weaponSp.zIndex = heroDepth + 1;
     offhandSp.position.set(
-      heroX - Math.cos(player.aimAngle) * 18 + (facingLeft ? 10 : -10),
-      heroY + mountLift - 8 + Math.sin(this.animClock * 4.5) * 3.5,
+      heroIsoX - Math.cos(isoAimAngle) * 18 + (facingLeft ? 10 : -10),
+      heroIsoY + mountLift - 8 + Math.sin(this.animClock * 4.5) * 3.5,
     );
-    offhandSp.zIndex = heroFootY + 1;
+    offhandSp.zIndex = heroDepth + 1;
   }
 
   private renderProjectiles(world: ISimWorld, alpha: number): void {
@@ -1733,17 +2005,14 @@ export class PixiRenderer {
     beams.clear();
 
     const invZoom = 1 / (this.worldZoom || 1);
-    const viewMinX = this.camX - this.viewWidth * 0.6 * invZoom;
-    const viewMaxX = this.camX + this.viewWidth * 0.6 * invZoom;
-    const viewMinY = this.camY - this.viewHeight * 0.6 * invZoom;
-    const viewMaxY = this.camY + this.viewHeight * 0.6 * invZoom;
+    const halfW = this.viewWidth * 0.6 * invZoom + 120;
+    const halfH = this.viewHeight * 0.6 * invZoom + 120;
 
     let activeFriendly = 0;
     for (let i = 0; i < projs.length; i++) {
       const p = projs[i]!;
       if (p.active && p.friendly) activeFriendly++;
     }
-    // Keep skills crisp & unmistakably visible while capping whiteout under extreme overlap
     const overlapFade =
       activeFriendly > 18
         ? Math.max(0.32, Math.min(0.96, 0.96 / Math.sqrt(activeFriendly / 18)))
@@ -1762,27 +2031,31 @@ export class PixiRenderer {
       const p = projs[i]!;
       if (!p.active) continue;
 
-      const px = p.prevX + (p.x - p.prevX) * alpha;
-      const py = p.prevY + (p.y - p.prevY) * alpha;
-      if (px < viewMinX || px > viewMaxX || py < viewMinY || py > viewMaxY) continue;
+      const pwx = p.prevX + (p.x - p.prevX) * alpha;
+      const pwy = p.prevY + (p.y - p.prevY) * alpha;
+      const pix = worldToIsoX(pwx, pwy);
+      const piy = worldToIsoY(pwx, pwy);
+      if (Math.abs(pix - this.camX) > halfW || Math.abs(piy - this.camY) > halfH) continue;
+
+      const isoAngle = worldAngleToIsoAngle(p.angle);
 
       if (!p.friendly) {
-        // LAYER 7 (ALWAYS TOP!): Blazing Sheet-6 `vfx_danger_orb` (white core + #FF1E6E + #0B0A14 ink!)
+        // LAYER 7 (ALWAYS TOP!): Blazing Sheet-6 `vfx_danger_orb` oriented along isometric angle!
         const s = acquireSprite(this.enemyProjPool);
         s.texture = dangerOrbTex;
         s.anchor.set(0.55, 0.5);
-        s.position.set(px, py);
+        s.position.set(pix, piy - 8);
         const sc = useMedieval
           ? Math.max(0.24, (p.radius * 4.2) / 210)
           : Math.max(0.75, (p.radius * 2.4) / 28);
         s.scale.set(sc, sc);
-        s.rotation = p.angle;
+        s.rotation = isoAngle;
         s.tint = 0xffffff;
         s.alpha = 1;
         continue;
       }
 
-      // LAYER 6: Ultra-Visible Crisp Fast Player Skills!
+      // LAYER 6: Ultra-Visible Crisp Fast Player Skills projected into 2:1 iso space!
       if (p.kind === 'cleave_arc') {
         if (cleaveTex) {
           const u = p.maxLife > 0 ? 1 - Math.max(0, Math.min(1, p.life / p.maxLife)) : 0;
@@ -1793,21 +2066,21 @@ export class PixiRenderer {
           const sweepPasses = isFullSpin ? 2 : 1;
 
           for (let pass = 0; pass < sweepPasses; pass++) {
-            const ang = p.angle + pass * Math.PI + (isFullSpin ? u * 2.2 : 0);
+            const worldAng = p.angle + pass * Math.PI + (isFullSpin ? u * 2.2 : 0);
+            const iAng = worldAngleToIsoAngle(worldAng);
+            const offWx = pwx + Math.cos(worldAng) * (p.radius * 0.16);
+            const offWy = pwy + Math.sin(worldAng) * (p.radius * 0.16);
             const s = acquireSprite(this.friendlyProjPool);
             s.texture = cleaveTex;
             s.anchor.set(0.42, 0.5);
-            s.position.set(
-              px + Math.cos(ang) * (p.radius * 0.16),
-              py + Math.sin(ang) * (p.radius * 0.16),
-            );
-            s.rotation = ang;
-            s.scale.set(sc, sc * (((p.id + pass) & 1) === 0 ? 1 : -1));
+            s.position.set(worldToIsoX(offWx, offWy), worldToIsoY(offWx, offWy) - 10);
+            s.rotation = iAng;
+            s.scale.set(sc, sc * 0.8 * (((p.id + pass) & 1) === 0 ? 1 : -1));
             s.tint = p.isCrit ? COMIC_PALETTE.goldNum : 0xffffff;
             s.alpha = fade;
           }
         } else {
-          this.drawCleaveArc(beams, p, px, py, friendlyAlphaCap);
+          this.drawIsoCleaveArc(beams, p, pwx, pwy, friendlyAlphaCap);
         }
         continue;
       }
@@ -1817,71 +2090,76 @@ export class PixiRenderer {
         const sc = Math.max(0.58, (p.radius * 2.35) / 210);
         s.texture = cleaveTex;
         s.anchor.set(0.45, 0.5);
-        s.position.set(px, py);
-        s.rotation = p.angle;
-        s.scale.set(sc * 1.12, sc);
+        s.position.set(pix, piy - 10);
+        s.rotation = isoAngle;
+        s.scale.set(sc * 1.12, sc * 0.85);
         s.tint = p.isCrit ? COMIC_PALETTE.goldNum : 0xffffff;
         s.alpha = friendlyAlphaCap;
         continue;
       }
 
       if (p.kind === 'beam_spark') {
-        // Reconstruct exact source -> target bolt vector from sim velocity & lifetime (AutoWeaponSystem)
+        // Reconstruct exact world source -> target vector and project BOTH endpoints cleanly into iso space!
         const elapsed = Math.max(0, p.maxLife - p.life);
-        const originX = p.x - p.vx * elapsed;
-        const originY = p.y - p.vy * elapsed;
-        const spanX = p.vx * p.maxLife;
-        const spanY = p.vy * p.maxLife;
-        const boltLen = Math.max(68, Math.hypot(spanX, spanY));
-        const endX = originX + spanX;
-        const endY = originY + spanY;
+        const originWx = p.x - p.vx * elapsed;
+        const originWy = p.y - p.vy * elapsed;
+        const endWx = originWx + p.vx * p.maxLife;
+        const endWy = originWy + p.vy * p.maxLife;
+
+        const oix = worldToIsoX(originWx, originWy);
+        const oiy = worldToIsoY(originWx, originWy) - 12;
+        const eix = worldToIsoX(endWx, endWy);
+        const eiy = worldToIsoY(endWx, endWy) - 12;
+        const isoDx = eix - oix;
+        const isoDy = eiy - oiy;
+        const isoDist = Math.max(64, Math.hypot(isoDx, isoDy));
+        const boltIsoAngle = Math.atan2(isoDy, isoDx);
 
         if (lightningTex) {
-          // Crisp stretched Sheet-6 `vfx_lightning_burst` lightning bolt + golden 7-point starburst!
           const s = acquireSprite(this.friendlyProjPool);
           const u = p.maxLife > 0 ? 1 - Math.max(0, Math.min(1, p.life / p.maxLife)) : 0;
           s.texture = lightningTex;
           s.anchor.set(0.5, 0.5);
-          s.position.set((originX + endX) * 0.5, (originY + endY) * 0.5);
-          s.rotation = p.angle;
+          s.position.set((oix + eix) * 0.5, (oiy + eiy) * 0.5);
+          s.rotation = boltIsoAngle;
           s.scale.set(
-            Math.max(0.45, boltLen / 172),
-            Math.max(0.48, Math.min(0.92, boltLen / 185)) * (u < 0.35 ? 1.14 : 1.0),
+            Math.max(0.45, isoDist / 172),
+            Math.max(0.48, Math.min(0.92, isoDist / 185)) * (u < 0.35 ? 1.14 : 1.0),
           );
           s.tint = p.isCrit ? COMIC_PALETTE.goldNum : 0xffffff;
           s.alpha = (u < 0.55 ? 1 : (1 - u) / 0.45) * Math.min(1, friendlyAlphaCap * 1.05);
         } else {
           const col = hexToNumber(p.color, COMIC_PALETTE.cyanNum);
-          const mx = (originX + endX) * 0.5 + (Math.random() - 0.5) * 18;
-          const my = (originY + endY) * 0.5 + (Math.random() - 0.5) * 18;
+          const mx = (oix + eix) * 0.5 + (Math.random() - 0.5) * 18;
+          const my = (oiy + eiy) * 0.5 + (Math.random() - 0.5) * 18;
           beams
-            .moveTo(originX, originY)
+            .moveTo(oix, oiy)
             .lineTo(mx, my)
-            .lineTo(endX, endY)
+            .lineTo(eix, eiy)
             .stroke({ width: 6.5, color: COMIC_PALETTE.inkNum, alpha: friendlyAlphaCap * 0.8, cap: 'round' });
           beams
-            .moveTo(originX, originY)
+            .moveTo(oix, oiy)
             .lineTo(mx, my)
-            .lineTo(endX, endY)
+            .lineTo(eix, eiy)
             .stroke({ width: 3.4, color: col, alpha: friendlyAlphaCap, cap: 'round' });
           beams
-            .moveTo(originX, originY)
+            .moveTo(oix, oiy)
             .lineTo(mx, my)
-            .lineTo(endX, endY)
+            .lineTo(eix, eiy)
             .stroke({ width: 1.5, color: COMIC_PALETTE.paperWhiteNum, alpha: friendlyAlphaCap });
         }
         continue;
       }
 
       if (p.kind === 'orbital' && orbitalTex) {
-        // Blazing whirling white-gold fluted steel spinning blade crest (`vfx_orbitals`)!
+        // Spinning radiant white-gold fluted blades flattened onto the 2:1 isometric orbit plane!
         const s = acquireSprite(this.friendlyProjPool);
         s.texture = orbitalTex;
         s.anchor.set(0.5, 0.5);
-        s.position.set(px, py);
+        s.position.set(pix, piy - 8);
         s.rotation = this.animClock * 13 + p.id;
         const sc = Math.max(0.32, (p.radius * 3.1) / 210);
-        s.scale.set(sc, sc);
+        s.scale.set(sc, sc * 0.65);
         s.tint = p.isCrit ? COMIC_PALETTE.goldNum : 0xffffff;
         s.alpha = friendlyAlphaCap;
         continue;
@@ -1902,16 +2180,16 @@ export class PixiRenderer {
       const tex = this.registry.getTexture(key);
       s.texture = tex;
       s.anchor.set(0.5, 0.5);
-      s.position.set(px, py);
+      s.position.set(pix, piy - 8);
       s.rotation =
         p.kind === 'orbital' || p.kind === 'boomerang'
           ? this.animClock * 12 + p.id
-          : p.angle;
+          : isoAngle;
       const sc =
         p.kind === 'wave_slash'
           ? Math.max(0.95, (p.radius * 2.2) / 56)
           : Math.max(1.05, (p.radius * 2.65) / Math.max(16, tex.height));
-      s.scale.set(sc, sc);
+      s.scale.set(sc, p.kind === 'orbital' ? sc * 0.65 : sc);
       s.tint = p.isCrit ? COMIC_PALETTE.goldNum : hexToNumber(p.color, COMIC_PALETTE.cyanNum);
       s.alpha = friendlyAlphaCap;
     }
@@ -1920,11 +2198,11 @@ export class PixiRenderer {
     finalizePool(this.enemyProjPool);
   }
 
-  private drawCleaveArc(
+  private drawIsoCleaveArc(
     g: Graphics,
     p: ProjectileState,
-    px: number,
-    py: number,
+    wx: number,
+    wy: number,
     alphaCap: number,
   ): void {
     const lifeRatio = p.maxLife > 0 ? Math.max(0, Math.min(1, p.life / p.maxLife)) : 1;
@@ -1934,33 +2212,44 @@ export class PixiRenderer {
     const r = p.radius;
     const col = hexToNumber(p.color, COMIC_PALETTE.cyanNum);
 
-    g.moveTo(px + Math.cos(a0) * r, py + Math.sin(a0) * r)
-      .arc(px, py, r, a0, a1)
-      .stroke({ width: 16 * lifeRatio + 4, color: COMIC_PALETTE.inkNum, alpha: alphaCap * 0.72, cap: 'round' });
-    g.moveTo(px + Math.cos(a0) * r, py + Math.sin(a0) * r)
-      .arc(px, py, r, a0, a1)
-      .stroke({ width: 11 * lifeRatio + 2, color: col, alpha: alphaCap * 0.88, cap: 'round' });
-    g.moveTo(px + Math.cos(a0) * (r + 2), py + Math.sin(a0) * (r + 2))
-      .arc(px, py, r + 2, a0, a1)
-      .stroke({
-        width: 3.2 * lifeRatio + 1,
-        color: COMIC_PALETTE.paperWhiteNum,
-        alpha: alphaCap * 0.95,
-        cap: 'round',
-      });
+    const traceArc = (rad: number): void => {
+      const steps = 16;
+      for (let i = 0; i <= steps; i++) {
+        const a = a0 + ((a1 - a0) * i) / steps;
+        const ix = worldToIsoX(wx + Math.cos(a) * rad, wy + Math.sin(a) * rad);
+        const iy = worldToIsoY(wx + Math.cos(a) * rad, wy + Math.sin(a) * rad) - 8;
+        if (i === 0) g.moveTo(ix, iy);
+        else g.lineTo(ix, iy);
+      }
+    };
+
+    traceArc(r);
+    g.stroke({ width: 16 * lifeRatio + 4, color: COMIC_PALETTE.inkNum, alpha: alphaCap * 0.72, cap: 'round' });
+    traceArc(r);
+    g.stroke({ width: 11 * lifeRatio + 2, color: col, alpha: alphaCap * 0.88, cap: 'round' });
+    traceArc(r + 2);
+    g.stroke({
+      width: 3.2 * lifeRatio + 1,
+      color: COMIC_PALETTE.paperWhiteNum,
+      alpha: alphaCap * 0.95,
+      cap: 'round',
+    });
   }
 
+  /**
+   * Exact inverse projection: maps client viewport pixel coordinates -> isometric coordinates
+   * -> exact orthogonal world coordinates via `isoToWorld` for pixel-accurate mouse aiming!
+   */
   screenToWorld(clientX: number, clientY: number): { x: number; y: number } {
     const app = this.app;
-    if (!app) return { x: this.camX, y: this.camY };
+    if (!app) return { x: this.lastHeroWorldX, y: this.lastHeroWorldY };
     const rect = app.canvas.getBoundingClientRect();
     const sx = clientX - rect.left;
     const sy = clientY - rect.top;
     const zoom = this.worldZoom || 1;
-    return {
-      x: (sx - this.worldContainer.position.x) / zoom,
-      y: (sy - this.worldContainer.position.y) / zoom,
-    };
+    const ix = (sx - this.worldContainer.position.x) / zoom;
+    const iy = (sy - this.worldContainer.position.y) / zoom;
+    return isoToWorld(ix, iy);
   }
 
   resize(): void {

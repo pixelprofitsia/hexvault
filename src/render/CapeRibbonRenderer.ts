@@ -1,3 +1,9 @@
+import {
+  worldAngleToIsoAngle,
+  worldDirToIsoDir,
+  worldToIsoX,
+  worldToIsoY,
+} from '@engine/IsoProjection';
 import type { PlayerState } from '@sim/types';
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { COMIC_PALETTE } from './ProceduralComicAtlas';
@@ -20,10 +26,10 @@ interface DashGhostSlot {
 }
 
 /**
- * Renders three signature Spider-Verse kinetic Hero visuals:
+ * Renders three signature Spider-Verse kinetic Hero visuals in 2:1 Isometric screen space:
  * 1. 7-node Verlet spring-chain Comic Cape Ribbon (`#0B0A14` ink shell + Ivory-White Paladin / Class cloth + `#FFE600` lining).
- * 2. Mounted White Armored Warhorse charge speed-lines + blazing Solar-Gold `vfx_ram_cone` (and procedural mount fallback).
- * 3. Pooled Chromatic-Aberration Cyan (`#00F0FF`) / Magenta (`#FF1E6E`) Dash ghost trails using the real Knight silhouette!
+ * 2. Mounted White Armored Warhorse charge speed-lines + blazing Solar-Gold `vfx_ram_cone`.
+ * 3. Pooled Chromatic-Aberration Cyan (`#00F0FF`) / Magenta (`#FF1E6E`) Dash ghost trails aligned to iso foot coordinates!
  */
 export class CapeRibbonRenderer {
   public readonly underHeroContainer = new Container();
@@ -37,7 +43,7 @@ export class CapeRibbonRenderer {
   private readonly mountFallbackSprite: Sprite;
   private readonly ramConeSprite: Sprite;
 
-  // Pre-allocated Verlet ribbon coordinates (zero per-frame allocations)
+  // Pre-allocated Verlet ribbon coordinates in isometric space (zero per-frame allocations)
   private readonly nodeX = new Float32Array(CAPE_NODES);
   private readonly nodeY = new Float32Array(CAPE_NODES);
   private readonly prevNodeX = new Float32Array(CAPE_NODES);
@@ -47,6 +53,7 @@ export class CapeRibbonRenderer {
   private readonly rightX = new Float32Array(CAPE_NODES);
   private readonly rightY = new Float32Array(CAPE_NODES);
   private readonly polyBuf = new Array<number>(CAPE_NODES * 4 + 2);
+  private readonly isoDirScratch = { x: 1, y: 0 };
 
   private readonly ghosts: DashGhostSlot[] = [];
   private initialized = false;
@@ -100,13 +107,14 @@ export class CapeRibbonRenderer {
     }
   }
 
-  reset(x: number, y: number): void {
+  /** Resets cape trail & clears ghosts at given isometric screen coordinates `(isoX, isoY)`. */
+  reset(isoX: number, isoY: number): void {
     for (let i = 0; i < CAPE_NODES; i++) {
-      const nx = x - i * SEGMENT_LEN;
+      const nx = isoX - i * SEGMENT_LEN;
       this.nodeX[i] = nx;
-      this.nodeY[i] = y;
+      this.nodeY[i] = isoY;
       this.prevNodeX[i] = nx;
-      this.prevNodeY[i] = y;
+      this.prevNodeY[i] = isoY;
     }
     this.initialized = true;
     this.dashGhostAccum = 0;
@@ -121,11 +129,14 @@ export class CapeRibbonRenderer {
     this.ghostLines.clear();
   }
 
+  /**
+   * Spawns a chromatic dash echo at isometric position `(isoX, isoY)` with isometric direction `(isoDirX, isoDirY)`.
+   */
   spawnDashGhost(
-    x: number,
-    y: number,
-    dirX: number,
-    dirY: number,
+    isoX: number,
+    isoY: number,
+    isoDirX: number,
+    isoDirY: number,
     classId: string,
     reducedFlash: boolean,
     isMounted = false,
@@ -150,21 +161,21 @@ export class CapeRibbonRenderer {
       : null;
     const heroTex = medievalTex ?? this.registry.getFlashTexture(this.registry.getHeroKey(classId));
 
-    const len = Math.hypot(dirX, dirY) || 1;
+    const len = Math.hypot(isoDirX, isoDirY) || 1;
     slot.active = true;
     slot.maxLife = 0.2;
     slot.life = slot.maxLife;
-    slot.x = x;
-    slot.y = medievalTex ? y + 12 : y;
-    slot.dirX = dirX / len;
-    slot.dirY = dirY / len;
+    slot.x = isoX;
+    slot.y = medievalTex ? isoY + 8 : isoY;
+    slot.dirX = isoDirX / len;
+    slot.dirY = isoDirY / len;
 
     slot.cyanSprite.texture = heroTex;
     slot.magentaSprite.texture = heroTex;
     slot.cyanSprite.visible = true;
     slot.magentaSprite.visible = !reducedFlash;
 
-    const flipX = dirX < -0.15 ? -1 : 1;
+    const flipX = slot.dirX < -0.08 ? -1 : 1;
     if (medievalTex) {
       const targetScale = isMounted ? 108 / 210 : 76 / 146;
       const anchorY = isMounted ? 0.78 : 0.72;
@@ -180,10 +191,13 @@ export class CapeRibbonRenderer {
     }
   }
 
+  /**
+   * Updates cape physics, Warhorse ram cone, and dash ghosts in 2:1 isometric coordinates `(heroIsoX, heroIsoY)`.
+   */
   update(
     player: Readonly<PlayerState>,
-    heroX: number,
-    heroY: number,
+    heroIsoX: number,
+    heroIsoY: number,
     dt: number,
     reducedFlash: boolean,
   ): void {
@@ -191,25 +205,26 @@ export class CapeRibbonRenderer {
     this.animClock += safeDt;
 
     if (!this.initialized) {
-      this.reset(heroX, heroY);
+      this.reset(heroIsoX, heroIsoY);
     }
 
-    if (Math.hypot(heroX - this.nodeX[0]!, heroY - this.nodeY[0]!) > 260) {
-      this.reset(heroX, heroY);
+    if (Math.hypot(heroIsoX - this.nodeX[0]!, heroIsoY - this.nodeY[0]!) > 260) {
+      this.reset(heroIsoX, heroIsoY);
     }
 
     const isMounted = player.mountActiveTimer > 0;
 
-    // 1. Periodic chromatic Knight afterimages while dashing
+    // 1. Periodic chromatic Knight afterimages while dashing (projecting dash dir to iso space)
     if (player.dashActiveTimer > 0) {
       this.dashGhostAccum += safeDt;
       if (this.dashGhostAccum >= 0.036) {
         this.dashGhostAccum = 0;
+        const isoDash = worldDirToIsoDir(player.dashDirX, player.dashDirY, this.isoDirScratch);
         this.spawnDashGhost(
-          heroX,
-          heroY,
-          player.dashDirX,
-          player.dashDirY,
+          heroIsoX,
+          heroIsoY,
+          isoDash.x || 1,
+          isoDash.y,
           player.classId,
           reducedFlash,
           isMounted,
@@ -219,12 +234,12 @@ export class CapeRibbonRenderer {
       this.dashGhostAccum = 0.036;
     }
 
-    // 2. Step Verlet Cape Physics Ribbon
-    this.stepCapeVerlet(player, heroX, heroY, safeDt);
+    // 2. Step Verlet Cape Physics Ribbon in iso space
+    this.stepCapeVerlet(player, heroIsoX, heroIsoY, safeDt);
     this.drawCapeRibbon(player);
 
-    // 3. Render Mounted Warhorse Speed-Lines + Blazing Solar-Gold `vfx_ram_cone`
-    this.updateMountVisual(player, heroX, heroY);
+    // 3. Render Mounted Warhorse Speed-Lines + Blazing Solar-Gold `vfx_ram_cone` along iso angle
+    this.updateMountVisual(player, heroIsoX, heroIsoY);
 
     // 4. Update decaying Cyan/Magenta Chromatic Dash Ghosts
     this.updateDashGhosts(safeDt, reducedFlash);
@@ -232,30 +247,36 @@ export class CapeRibbonRenderer {
 
   private stepCapeVerlet(
     player: Readonly<PlayerState>,
-    heroX: number,
-    heroY: number,
+    heroIsoX: number,
+    heroIsoY: number,
     dt: number,
   ): void {
-    const facingX = Math.cos(player.aimAngle);
-    const facingY = Math.sin(player.aimAngle);
+    const isoAim = worldDirToIsoDir(
+      Math.cos(player.aimAngle),
+      Math.sin(player.aimAngle),
+      this.isoDirScratch,
+    );
+    const isoVx = worldToIsoX(player.vx, player.vy);
+    const isoVy = worldToIsoY(player.vx, player.vy);
+    const isoSpeed = Math.hypot(isoVx, isoVy);
+
     const isMounted = player.mountActiveTimer > 0;
     const isMedieval = this.registry.hasMedievalAtlas();
 
-    // Anchor cleanly behind Knight's shoulders (higher & tucked behind rider when mounted!)
-    const shoulderYOffset = isMedieval ? (isMounted ? -34 : -22) : isMounted ? -10 : -3;
+    const shoulderYOffset = isMedieval ? (isMounted ? -36 : -24) : isMounted ? -10 : -3;
     const backOffset = isMounted ? 14 : 7;
-    const anchorX = heroX - (facingX >= 0 ? backOffset : -backOffset);
-    const anchorY = heroY + shoulderYOffset - facingY * 2;
+    const faceSign = (isMounted && isoSpeed > 15 ? isoVx : isoAim.x) >= 0 ? 1 : -1;
+    const anchorX = heroIsoX - faceSign * backOffset;
+    const anchorY = heroIsoY + shoulderYOffset - isoAim.y * 2;
 
     this.nodeX[0] = anchorX;
     this.nodeY[0] = anchorY;
     this.prevNodeX[0] = anchorX;
     this.prevNodeY[0] = anchorY;
 
-    const speed = Math.hypot(player.vx, player.vy);
     const windStrength = player.dashActiveTimer > 0 ? 480 : isMounted ? 380 : 140;
-    const dirX = speed > 15 ? -player.vx / speed : facingX >= 0 ? -1 : 1;
-    const dirY = speed > 15 ? -player.vy / speed : 0.15;
+    const dirX = isoSpeed > 12 ? -isoVx / isoSpeed : -faceSign;
+    const dirY = isoSpeed > 12 ? -isoVy / isoSpeed : 0.15;
     const perpX = -dirY;
     const perpY = dirX;
 
@@ -270,7 +291,7 @@ export class CapeRibbonRenderer {
       this.prevNodeX[i] = x;
       this.prevNodeY[i] = y;
 
-      const wave = Math.sin(this.animClock * 17 - i * 1.15) * (26 + speed * 0.15);
+      const wave = Math.sin(this.animClock * 17 - i * 1.15) * (26 + isoSpeed * 0.15);
       const ax = dirX * windStrength + perpX * wave;
       const ay = dirY * windStrength + perpY * wave + 38;
 
@@ -278,7 +299,12 @@ export class CapeRibbonRenderer {
       this.nodeY[i] = y + vy + ay * dtSq;
     }
 
-    const segLen = player.dashActiveTimer > 0 ? SEGMENT_LEN * 1.32 : isMounted ? SEGMENT_LEN * 1.24 : SEGMENT_LEN;
+    const segLen =
+      player.dashActiveTimer > 0
+        ? SEGMENT_LEN * 1.32
+        : isMounted
+          ? SEGMENT_LEN * 1.24
+          : SEGMENT_LEN;
     for (let iter = 0; iter < 3; iter++) {
       this.nodeX[0] = anchorX;
       this.nodeY[0] = anchorY;
@@ -325,7 +351,6 @@ export class CapeRibbonRenderer {
         lining: COMIC_PALETTE.goldNum,
       };
     }
-    // White Paladin heroic Ivory-White (#F4F6FF) outer cloth + crisp Solar-Gold (#FFE600) lining!
     return {
       fill: COMIC_PALETTE.ivoryPlateNum,
       highlight: 0xffffff,
@@ -373,12 +398,10 @@ export class CapeRibbonRenderer {
       this.polyBuf[p++] = this.rightY[i]!;
     }
 
-    // Pass 1 & 2: Bold comic fill + crisp #0B0A14 ink shell
     g.poly(this.polyBuf, true)
       .fill({ color: colors.fill, alpha: 0.98 })
       .stroke({ width: 3, color: COMIC_PALETTE.inkNum, join: 'round', cap: 'round' });
 
-    // Pass 3: Stepped 12 FPS cel-highlight strip along upper ribbon side
     const steppedJitter = Math.floor(this.animClock * 12) % 2 === 0 ? 0.36 : 0.46;
     g.moveTo(this.leftX[0]!, this.leftY[0]!);
     for (let i = 1; i < CAPE_NODES; i++) {
@@ -391,7 +414,6 @@ export class CapeRibbonRenderer {
     }
     g.closePath().fill({ color: colors.highlight, alpha: 0.55 });
 
-    // Pass 4: Crisp inner gold/cyan lining trim edge
     g.moveTo(this.rightX[1]!, this.rightY[1]!);
     for (let i = 2; i < CAPE_NODES; i++) {
       g.lineTo(this.rightX[i]!, this.rightY[i]!);
@@ -399,7 +421,7 @@ export class CapeRibbonRenderer {
     g.stroke({ width: 2.5, color: colors.lining, alpha: 0.96, cap: 'round' });
   }
 
-  private updateMountVisual(player: Readonly<PlayerState>, heroX: number, heroY: number): void {
+  private updateMountVisual(player: Readonly<PlayerState>, heroIsoX: number, heroIsoY: number): void {
     const g = this.mountSpeedLines;
     g.clear();
 
@@ -409,45 +431,45 @@ export class CapeRibbonRenderer {
       return;
     }
 
-    const speed = Math.hypot(player.vx, player.vy);
-    const angle = speed > 15 ? Math.atan2(player.vy, player.vx) : player.facingAngle;
+    const isoVx = worldToIsoX(player.vx, player.vy);
+    const isoVy = worldToIsoY(player.vx, player.vy);
+    const isoSpeed = Math.hypot(isoVx, isoVy);
+    const isoAngle =
+      isoSpeed > 12 ? Math.atan2(isoVy, isoVx) : worldAngleToIsoAngle(player.facingAngle);
     const isMedieval = this.registry.hasMedievalAtlas();
     const isManta = player.mountId === 'gale_manta';
 
-    // Procedural fallback mount silhouette ONLY if medieval atlas is unavailable
     if (!isMedieval) {
       const mountKey: SpriteKey = isManta ? 'mount_gale_manta' : 'mount_volt_strider';
       this.mountFallbackSprite.texture = this.registry.getTexture(mountKey);
       this.mountFallbackSprite.visible = true;
-      this.mountFallbackSprite.position.set(heroX, heroY + 6);
-      this.mountFallbackSprite.rotation = angle;
+      this.mountFallbackSprite.position.set(heroIsoX, heroIsoY + 4);
+      this.mountFallbackSprite.rotation = isoAngle;
       const stepPulse = Math.floor(this.animClock * 12) % 2 === 0 ? 1.03 : 0.97;
       this.mountFallbackSprite.scale.set(1.06 * stepPulse, 0.96 / stepPulse);
     } else {
       this.mountFallbackSprite.visible = false;
     }
 
-    // Blazing Solar-Gold `vfx_ram_cone` locked right in front of the charging Warhorse!
     const ramTex = this.registry.getMedievalTexture('vfx_ram_cone');
     if (ramTex) {
       this.ramConeSprite.texture = ramTex;
       this.ramConeSprite.visible = true;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      this.ramConeSprite.position.set(heroX + cos * 22, heroY - 14 + sin * 18);
-      this.ramConeSprite.rotation = angle;
+      const cos = Math.cos(isoAngle);
+      const sin = Math.sin(isoAngle);
+      this.ramConeSprite.position.set(heroIsoX + cos * 24, heroIsoY - 14 + sin * 16);
+      this.ramConeSprite.rotation = isoAngle;
       const stepPulse = Math.floor(this.animClock * 15) % 2 === 0 ? 1.06 : 0.94;
       const sc = 0.64 * stepPulse;
-      this.ramConeSprite.scale.set(sc * 1.08, sc);
+      this.ramConeSprite.scale.set(sc * 1.08, sc * 0.88);
       this.ramConeSprite.tint = isManta ? COMIC_PALETTE.emeraldNum : 0xffffff;
       this.ramConeSprite.alpha = 0.92;
     } else {
       this.ramConeSprite.visible = false;
     }
 
-    // High-velocity comic speed-lines streaming behind the Warhorse hooves
-    const backX = -Math.cos(angle);
-    const backY = -Math.sin(angle);
+    const backX = -Math.cos(isoAngle);
+    const backY = -Math.sin(isoAngle);
     const perpX = -backY;
     const perpY = backX;
     const lineColor = isManta ? COMIC_PALETTE.emeraldNum : COMIC_PALETTE.goldNum;
@@ -457,8 +479,8 @@ export class CapeRibbonRenderer {
       const lateral = (i - 2.5) * 14 + (((stepPhase + i * 3) % 3) - 1) * 3;
       const startDist = 30 + ((stepPhase * 7 + i * 11) % 16);
       const length = 32 + ((i * 9) % 22);
-      const sx = heroX + backX * startDist + perpX * lateral;
-      const sy = heroY - 8 + backY * startDist + perpY * lateral;
+      const sx = heroIsoX + backX * startDist + perpX * lateral;
+      const sy = heroIsoY - 8 + backY * startDist + perpY * lateral;
       const ex = sx + backX * length;
       const ey = sy + backY * length;
       g.moveTo(sx, sy).lineTo(ex, ey).stroke({
