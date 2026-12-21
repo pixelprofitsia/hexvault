@@ -29,6 +29,19 @@ interface PendingFormation {
 const EARLY_EXTRACTION_DURATION_SEC = 40;
 const SHRINE_AMBUSH_DURATION_SEC = 12;
 
+/** Progressive per-wave HP & contact-damage scaling so Lv 15-20 evolved builds face thick, crunchy walls! */
+const WAVE_HP_SCALE: readonly number[] = [1.0, 1.5, 2.3, 3.4, 4.8, 3.8];
+const WAVE_DMG_SCALE: readonly number[] = [1.0, 1.2, 1.4, 1.65, 1.9, 1.7];
+const WAVE_BATCH_SIZES: readonly number[] = [5, 7, 9, 12, 15, 5];
+
+function getWaveHpScale(waveIndex: number): number {
+  return WAVE_HP_SCALE[Math.max(0, Math.min(WAVE_HP_SCALE.length - 1, waveIndex))]!;
+}
+
+function getWaveDmgScale(waveIndex: number): number {
+  return WAVE_DMG_SCALE[Math.max(0, Math.min(WAVE_DMG_SCALE.length - 1, waveIndex))]!;
+}
+
 /** Spawns a single enemy cleanly from the zero-GC Enemy pool at (x, y). */
 export function spawnEnemy(
   ctx: CombatContext,
@@ -145,10 +158,10 @@ export class WaveDirector {
       elapsedSec: 0,
     });
 
-    // Welcoming opening pack of 6 Rot Zombies at comfortable 380-480u breathing room
-    for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * Math.PI * 2 + ctx.rng.range(-0.2, 0.2);
-      const dist = ctx.rng.range(380, 480);
+    // Opening pack of 8 Rot Zombies at comfortable 430-500u perimeter (~4s calm onboarding before melee contact)
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + ctx.rng.range(-0.18, 0.18);
+      const dist = ctx.rng.range(430, 500);
       const sx = ctx.player.x + Math.cos(ang) * dist;
       const sy = ctx.player.y + Math.sin(ang) * dist;
       if (!isPositionBlocked(sx, sy, 18, ctx.map, true)) {
@@ -316,12 +329,14 @@ export class WaveDirector {
         const key = `${wi}_${ei}`;
         if (elapsed >= es.atSec && !this.triggeredElites.has(key)) {
           this.triggeredElites.add(key);
-          const pos = this.findSafeRingPos(ctx, ctx.player.x, ctx.player.y, 440, 560);
+          const pos = this.findSafeRingPos(ctx, ctx.player.x, ctx.player.y, 420, 520);
+          const eliteWaveHp = getWaveHpScale(wi);
+          const eliteWaveDmg = getWaveDmgScale(wi);
           spawnEnemy(ctx, es.enemyId, pos.x, pos.y, {
             isElite: true,
             eliteName: es.name,
-            hpMult: es.hpMult,
-            dmgMult: es.dmgMult,
+            hpMult: es.hpMult * Math.max(1, eliteWaveHp * 0.7),
+            dmgMult: es.dmgMult * Math.max(1, eliteWaveDmg * 0.85),
           });
           ctx.events.emit({
             type: 'callout',
@@ -355,7 +370,11 @@ export class WaveDirector {
       this.spawnTimer = wave.spawnIntervalSec;
       const activeCount = ctx.pools.enemies.activeCount;
       if (activeCount < wave.maxConcurrent) {
-        const batchSize = wave.index === 0 ? 2 : wave.index <= 2 ? 3 : 4;
+        // Gentle first 8s onboarding, then thick relentless horde packs!
+        const batchSize =
+          wave.index === 0 && elapsed < 8
+            ? 2
+            : WAVE_BATCH_SIZES[Math.max(0, Math.min(WAVE_BATCH_SIZES.length - 1, wave.index))]!;
         const toSpawn = Math.min(batchSize, wave.maxConcurrent - activeCount);
         this.spawnWaveBatch(ctx, wave, toSpawn);
       }
@@ -387,8 +406,8 @@ export class WaveDirector {
     for (let w = 0; w < wave.weights.length; w++) {
       totalWeight += wave.weights[w]!.weight;
     }
-    // Gentle HP escalation over 5 min so early weapons stay punchy & evolutions shred
-    const timeHpScale = 1 + Math.min(1.1, ctx.elapsedSec / 260);
+    const waveHp = getWaveHpScale(wave.index);
+    const waveDmg = getWaveDmgScale(wave.index);
     const hexBrokerBonus = ctx.player.classId === 'hex_broker';
 
     for (let i = 0; i < count; i++) {
@@ -408,8 +427,8 @@ export class WaveDirector {
       spawnEnemy(ctx, enemyId, pos.x, pos.y, {
         isElite: promoteMiniElite,
         eliteName: promoteMiniElite ? 'Vault Enforcer' : undefined,
-        hpMult: timeHpScale * (promoteMiniElite ? 2.4 : 1.0),
-        dmgMult: promoteMiniElite ? 1.2 : 1.0,
+        hpMult: waveHp * (promoteMiniElite ? 2.6 : 1.0),
+        dmgMult: waveDmg * (promoteMiniElite ? 1.25 : 1.0),
       });
     }
   }
@@ -525,17 +544,19 @@ export class WaveDirector {
 
   private executeFormation(ctx: CombatContext, pf: PendingFormation): void {
     const fmt = pf.formation!;
-    const hpScale = 1 + Math.min(0.8, ctx.elapsedSec / 260);
+    const hpScale = getWaveHpScale(this.currentWaveIndex);
+    const dmgScale = getWaveDmgScale(this.currentWaveIndex);
 
     if (fmt.kind === 'stampede') {
       const corridor = fmt.params.corridorWidth ?? 260;
-      const rushBonus = fmt.params.rushSpeedBonus ?? 1.35;
+      const rushBonus = fmt.params.rushSpeedBonus ?? 1.25;
       for (const group of fmt.enemies) {
         for (let i = 0; i < group.count; i++) {
-          const jitterX = ctx.rng.range(-55, 55);
-          const jitterY = ctx.rng.range(-corridor * 0.45, corridor * 0.45);
+          const jitterX = ctx.rng.range(-70, 70);
+          const jitterY = ctx.rng.range(-corridor * 0.48, corridor * 0.48);
           const e = spawnEnemy(ctx, group.enemyId, pf.anchorX + jitterX, pf.anchorY + jitterY, {
             hpMult: hpScale,
+            dmgMult: dmgScale,
             speedMult: rushBonus,
           });
           if (e) {
@@ -545,7 +566,7 @@ export class WaveDirector {
         }
       }
     } else if (fmt.kind === 'closing_ring') {
-      const r = fmt.params.ringRadius ?? 420;
+      const r = fmt.params.ringRadius ?? 430;
       let total = 0;
       for (const g of fmt.enemies) total += g.count;
       let idx = 0;
@@ -554,12 +575,12 @@ export class WaveDirector {
           const ang = (idx++ / Math.max(1, total)) * Math.PI * 2;
           const sx = pf.anchorX + Math.cos(ang) * r;
           const sy = pf.anchorY + Math.sin(ang) * r;
-          spawnEnemy(ctx, group.enemyId, sx, sy, { hpMult: hpScale });
+          spawnEnemy(ctx, group.enemyId, sx, sy, { hpMult: hpScale, dmgMult: dmgScale });
         }
       }
     } else if (fmt.kind === 'ambush_pincer') {
       const lead = fmt.params.leadDistance ?? 320;
-      const spread = fmt.params.flankSpread ?? 240;
+      const spread = fmt.params.flankSpread ?? 250;
       const fx = Math.cos(pf.dirAngle);
       const fy = Math.sin(pf.dirAngle);
       const perpX = -fy;
@@ -571,9 +592,9 @@ export class WaveDirector {
       for (const group of fmt.enemies) {
         for (let i = 0; i < group.count; i++) {
           const side = toggle++ % 2 === 0 ? -1 : 1;
-          const sx = baseX + perpX * spread * side + ctx.rng.range(-55, 55);
-          const sy = baseY + perpY * spread * side + ctx.rng.range(-55, 55);
-          spawnEnemy(ctx, group.enemyId, sx, sy, { hpMult: hpScale });
+          const sx = baseX + perpX * spread * side + ctx.rng.range(-65, 65);
+          const sy = baseY + perpY * spread * side + ctx.rng.range(-65, 65);
+          spawnEnemy(ctx, group.enemyId, sx, sy, { hpMult: hpScale, dmgMult: dmgScale });
         }
       }
     }
@@ -623,22 +644,22 @@ export class WaveDirector {
   private pickSpawnPoint(ctx: CombatContext): { x: number; y: number } {
     const px = ctx.player.x;
     const py = ctx.player.y;
-    // Prefer off-screen zone spawn points between 460u and 900u from player
+    // Prefer off-screen ring / nearby zone gates (400-640u) so swarms converge thickly on screen!
     const zones = ctx.map.zones;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 4; attempt++) {
       const z = zones[ctx.rng.int(0, zones.length - 1)]!;
       const sp = z.spawnPoints[ctx.rng.int(0, z.spawnPoints.length - 1)]!;
       const dx = sp.x - px;
       const dy = sp.y - py;
       const d2 = dx * dx + dy * dy;
-      if (d2 >= 440 * 440 && d2 <= 960 * 960) {
+      if (d2 >= 400 * 400 && d2 <= 660 * 660) {
         return {
           x: sp.x + ctx.rng.range(-48, 48),
           y: sp.y + ctx.rng.range(-48, 48),
         };
       }
     }
-    return this.findSafeRingPos(ctx, px, py, 500, 680);
+    return this.findSafeRingPos(ctx, px, py, 410, 590);
   }
 
   private findSafeRingPos(

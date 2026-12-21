@@ -316,4 +316,113 @@ describe('Combat, i-Frame Dash, Active Spells, Vaulting & Pillar Ricochet', () =
     );
     expect(bouncedBolt).toBeDefined();
   });
+
+  it('guarantees Plague Abomination (splitter) fuses, stops chasing, and detonates cleanly under continuous lethal hits + bleed', () => {
+    const world = new SimWorld(createDefaultSave());
+    world.debugToggleGodMode();
+    world.startRun(505);
+
+    // Clear initial opening swarmers far away so we isolate the splitter regression cleanly
+    for (const e of world.enemies) {
+      if (e.active) {
+        (e as { x: number; y: number }).x = 150;
+        (e as { x: number; y: number }).y = 150;
+      }
+    }
+
+    // --- Case A: Exact iPhone bug reproduction (bleed DoT drops splitter HP <= 0!) ---
+    world.debugSpawnEnemies(1, 'splitter');
+    const splitterA = world.enemies.find((e) => e.active && e.role === 'splitter')! as {
+      id: number;
+      active: boolean;
+      role: string;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      hp: number;
+      state: string;
+      stateTimer: number;
+      bleedTimer: number;
+      bleedDps: number;
+      hitstopTimer: number;
+    };
+    expect(splitterA).toBeDefined();
+    splitterA.x = world.player.x + 95;
+    splitterA.y = world.player.y;
+    splitterA.hp = 2;
+    splitterA.bleedTimer = 3.0;
+    splitterA.bleedDps = 250; // Lethal bleed on tick 1!
+
+    const killsBefore = world.player.kills;
+    const splitterAId = splitterA.id;
+
+    // Step 1 tick: bleed drops HP <= 0 -> MUST enter 'fuse' immediately (never stuck chasing at <= 0 HP!)
+    stepTicks(world, 1);
+    expect(splitterA.state).toBe('fuse');
+    const fusePosX = splitterA.x;
+    const fusePosY = splitterA.y;
+
+    // Now bombard continuously for 2.5s (150 ticks) with auto-weapons, actives, bleed, & heavy hitstop attempts
+    let movedWhileFusing = false;
+    for (let t = 0; t < 150; t++) {
+      if (splitterA.active && splitterA.id === splitterAId && splitterA.state === 'fuse') {
+        // Attempt to disrupt fuse with bleed & hitstop just like Vortex/Crit-Edge spam
+        splitterA.bleedTimer = 2.0;
+        splitterA.bleedDps = 500;
+        splitterA.hitstopTimer = 0.05;
+        if (Math.hypot(splitterA.x - fusePosX, splitterA.y - fusePosY) > 1.0) {
+          movedWhileFusing = true;
+        }
+      }
+      stepTicks(world, 1, {
+        moveX: 1,
+        moveY: 0,
+        weaponActivePressed: t % 30 === 0,
+        offhandActivePressed: t % 45 === 0,
+      });
+      if (world.phase === 'level_up' && world.draftOptions.length > 0) {
+        world.selectDraftOption(world.draftOptions[0]!.id);
+      }
+    }
+
+    // Must have stopped chasing while fusing, detonated cleanly, incremented kills, and released slot!
+    expect(movedWhileFusing).toBe(false);
+    const stillAliveA = world.enemies.find((e) => e.active && e.id === splitterAId);
+    expect(stillAliveA).toBeUndefined();
+    expect(world.player.kills).toBeGreaterThan(killsBefore);
+
+    // --- Case B: Direct lethal weapon hit into fuse under continuous active/weapon bombardment ---
+    world.debugSpawnEnemies(1, 'splitter');
+    const splitterB = world.enemies.find(
+      (e) => e.active && e.role === 'splitter' && e.id !== splitterAId,
+    )! as typeof splitterA;
+    expect(splitterB).toBeDefined();
+    const splitterBId = splitterB.id;
+    splitterB.x = world.player.x + 70;
+    splitterB.y = world.player.y;
+    splitterB.hp = 5;
+
+    const killsBeforeB = world.player.kills;
+    let enteredFuseB = false;
+    for (let t = 0; t < 150; t++) {
+      if (splitterB.active && splitterB.id === splitterBId && splitterB.state === 'fuse') {
+        enteredFuseB = true;
+      }
+      stepTicks(world, 1, {
+        hasManualAim: true,
+        aimDirX: 1,
+        aimDirY: 0,
+        weaponActivePressed: t === 0,
+      });
+      if (world.phase === 'level_up' && world.draftOptions.length > 0) {
+        world.selectDraftOption(world.draftOptions[0]!.id);
+      }
+    }
+
+    expect(enteredFuseB).toBe(true);
+    const stillAliveB = world.enemies.find((e) => e.active && e.id === splitterBId);
+    expect(stillAliveB).toBeUndefined();
+    expect(world.player.kills).toBeGreaterThan(killsBeforeB);
+  });
 });

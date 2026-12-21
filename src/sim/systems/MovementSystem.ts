@@ -5,7 +5,11 @@ import {
   resolveCircleObstacles,
 } from '@sim/spatial/MapCollision';
 import { grantXp } from '@sim/systems/ProgressionSystem';
-import { applyDamageToEnemy, type CombatContext } from '@sim/systems/ProjectileSystem';
+import {
+  applyDamageToEnemy,
+  enterSplitterFuse,
+  type CombatContext,
+} from '@sim/systems/ProjectileSystem';
 import type { InteractableState } from '@sim/types';
 
 /** Crisp arcade acceleration & deceleration constants (55ms accel / 65ms decel). */
@@ -222,8 +226,10 @@ export function detonateExplosivePylon(ctx: CombatContext, inter: InteractableSt
     enemiesHit,
   });
 
-  // Smashing an Explosive Pitch Barrel always drops a +30 HP health orb to reward active play!
-  ctx.spawnLootDrop(inter.x, inter.y, 'health_orb', 30);
+  // Smashing an Explosive Pitch Barrel has a 45% chance to drop a +25 HP health orb
+  if (ctx.rng.chance(0.45)) {
+    ctx.spawnLootDrop(inter.x, inter.y, 'health_orb', 25);
+  }
 
   if (enemiesHit >= 3) {
     ctx.events.emit({
@@ -292,16 +298,23 @@ function updateEnemySharedTimers(ctx: CombatContext, dt: number): void {
     if (e.markedTimer > 0) e.markedTimer = Math.max(0, e.markedTimer - dt);
     if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
 
-    // Bleed DoT tick
-    if (e.bleedTimer > 0 && e.bleedDps > 0) {
+    // Bleed DoT tick (skip fusing splitters and invulnerable boss phase transitions)
+    if (e.bleedTimer > 0 && e.bleedDps > 0 && e.state !== 'fuse') {
+      if (e.role === 'boss' && ctx.boss.active && ctx.boss.invulnTimer > 0) {
+        continue;
+      }
       e.bleedTimer -= dt;
       const tickDmg = e.bleedDps * dt;
       e.hp -= tickDmg;
       if (e.role === 'boss' && ctx.boss.active && ctx.boss.enemyId === e.id) {
         ctx.boss.hp = Math.max(0, e.hp);
       }
-      if (e.hp <= 0 && e.role !== 'splitter') {
-        ctx.onEnemyKilled(e, 'bleed');
+      if (e.hp <= 0) {
+        if (e.role === 'splitter') {
+          enterSplitterFuse(ctx, e);
+        } else {
+          ctx.onEnemyKilled(e, 'bleed');
+        }
       }
     }
   }

@@ -81,6 +81,43 @@ export function hasTagPerk(player: PlayerState, tag: string): boolean {
 }
 
 /**
+ * Idempotently transitions a Volatile Splitter (`Plague Abomination`) into its
+ * unstoppable death fuse state. Subsequent damage/bleed/hitstop can NEVER reset
+ * the fuse timer or revive the splitter back into chase state.
+ */
+export function enterSplitterFuse(ctx: CombatContext, enemy: EnemyState): void {
+  if (!enemy.active || enemy.state === 'fuse') return;
+  const def = getEnemyDef(enemy.defId);
+  const fuseSec = def.params.fuseSec ?? 1.1;
+  const explodeRadius = def.params.explodeRadius ?? 125;
+
+  enemy.hp = 1;
+  enemy.state = 'fuse';
+  enemy.stateTimer = fuseSec;
+  enemy.vx = 0;
+  enemy.vy = 0;
+  enemy.kbVx = 0;
+  enemy.kbVy = 0;
+  enemy.hitstopTimer = 0;
+  enemy.bleedTimer = 0;
+  enemy.bleedDps = 0;
+
+  const tele = ctx.pools.telegraphs.acquire();
+  if (tele) {
+    tele.shape = 'circle';
+    tele.x = enemy.x;
+    tele.y = enemy.y;
+    tele.angle = 0;
+    tele.radius = explodeRadius;
+    tele.elapsed = 0;
+    tele.duration = fuseSec;
+    tele.color = '#FFE600';
+    tele.ownerId = enemy.id;
+    tele.label = 'VOLATILE';
+  }
+}
+
+/**
  * Unified enemy damage pipeline: Shielder 120° frontal armor, Marked/Buffed/Stun multipliers,
  * Crits, Tag Perks (Kinetic/Spark/Void), throttled 45ms hit-flash, squash-stretch,
  * vector-safe knockback, Splitter fuse intercept, and EventBus emission.
@@ -92,9 +129,18 @@ export function applyDamageToEnemy(
   sourceId: string,
   opts: DamageEnemyOptions = {},
 ): boolean {
-  if (!enemy.active || enemy.hp <= 0) return false;
-  if (enemy.role === 'splitter' && enemy.state === 'fuse') return false;
+  if (!enemy.active) return false;
+  if (enemy.state === 'fuse') return false;
+  if (enemy.hp <= 0 || !Number.isFinite(enemy.hp)) {
+    if (enemy.role === 'splitter') {
+      enterSplitterFuse(ctx, enemy);
+      return false;
+    }
+    ctx.onEnemyKilled(enemy, sourceId);
+    return true;
+  }
   if (enemy.role === 'boss' && ctx.boss.active && ctx.boss.invulnTimer > 0) return false;
+  if (!Number.isFinite(rawDamage) || rawDamage <= 0) return false;
 
   const player = ctx.player;
   let dmg = rawDamage;
@@ -240,27 +286,7 @@ export function applyDamageToEnemy(
   // 8. Death or Volatile Splitter fuse transition
   if (enemy.hp <= 0) {
     if (enemy.role === 'splitter') {
-      const def = getEnemyDef(enemy.defId);
-      const fuseSec = def.params.fuseSec ?? 1.15;
-      const explodeRadius = def.params.explodeRadius ?? 125;
-      enemy.hp = 1;
-      enemy.state = 'fuse';
-      enemy.stateTimer = fuseSec;
-      enemy.vx = 0;
-      enemy.vy = 0;
-      const tele = ctx.pools.telegraphs.acquire();
-      if (tele) {
-        tele.shape = 'circle';
-        tele.x = enemy.x;
-        tele.y = enemy.y;
-        tele.angle = 0;
-        tele.radius = explodeRadius;
-        tele.elapsed = 0;
-        tele.duration = fuseSec;
-        tele.color = '#FFE600';
-        tele.ownerId = enemy.id;
-        tele.label = 'VOLATILE';
-      }
+      enterSplitterFuse(ctx, enemy);
       return false;
     }
 
@@ -712,7 +738,7 @@ export function updateHazards(ctx: CombatContext, dt: number): void {
         const doTick = h.tickTimer <= 0;
         for (let i = 0; i < count; i++) {
           const e = enemies[ctx.queryBuf[i]!]!;
-          if (!e.active || e.hp <= 0) continue;
+          if (!e.active || e.hp <= 0 || e.state === 'fuse') continue;
           const dx = h.x - e.x;
           const dy = h.y - e.y;
           const dist = Math.hypot(dx, dy);
@@ -742,7 +768,7 @@ export function updateHazards(ctx: CombatContext, dt: number): void {
 
         for (let i = 0; i < count; i++) {
           const e = enemies[ctx.queryBuf[i]!]!;
-          if (!e.active || e.hp <= 0) continue;
+          if (!e.active || e.hp <= 0 || e.state === 'fuse') continue;
           const d2 = distPointToSegmentSq(e.x, e.y, h.x, h.y, ex, ey);
           const hitR = h.radius + e.radius;
           if (d2 <= hitR * hitR) {
@@ -764,7 +790,7 @@ export function updateHazards(ctx: CombatContext, dt: number): void {
           const count = ctx.spatialHash.queryRadius(h.x, h.y, h.radius + 24, ctx.queryBuf);
           for (let i = 0; i < count; i++) {
             const e = enemies[ctx.queryBuf[i]!]!;
-            if (!e.active || e.hp <= 0) continue;
+            if (!e.active || e.hp <= 0 || e.state === 'fuse') continue;
             const dx = h.x - e.x;
             const dy = h.y - e.y;
             const r = h.radius + e.radius;

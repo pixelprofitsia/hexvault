@@ -6,6 +6,7 @@ import {
 import {
   applyDamageToEnemy,
   applyDamageToPlayer,
+  enterSplitterFuse,
   normalizeAngleDiff,
   type CombatContext,
 } from '@sim/systems/ProjectileSystem';
@@ -41,8 +42,13 @@ export class EnemyAISystem {
     const parity = Math.floor(ctx.elapsedSec * 60) & 1;
 
     for (let k = pool.activeCount - 1; k >= 0; k--) {
+      if (k >= pool.activeCount) {
+        k = pool.activeCount - 1;
+        if (k < 0) break;
+      }
       const slot = active[k]!;
       const e = items[slot]!;
+      if (!e.active) continue;
 
       // Boss AI is driven separately by BossSystem
       if (e.role === 'boss') continue;
@@ -50,22 +56,41 @@ export class EnemyAISystem {
       e.prevX = e.x;
       e.prevY = e.y;
 
+      // 1. Volatile Splitter death fuse countdown ALWAYS runs unconditionally every tick
+      // (NEVER paused by hitstop, bleed, slow, or gravity pulls!)
+      if (e.state === 'fuse') {
+        e.hitstopTimer = 0;
+        e.vx = 0;
+        e.vy = 0;
+        e.kbVx = 0;
+        e.kbVy = 0;
+        e.stateTimer -= dt;
+        const fuseSec = getEnemyDef(e.defId).params.fuseSec ?? 1.1;
+        const progress = Math.max(0, Math.min(1, 1 - e.stateTimer / Math.max(0.1, fuseSec)));
+        const swell = 1 + progress * 0.42;
+        e.squashX = swell;
+        e.squashY = swell;
+        if (e.stateTimer <= 0) {
+          this.detonateSplitter(ctx, e);
+        }
+        continue;
+      }
+
+      // 2. Ironclad non-boss death safety net: guarantees ZERO immortal 0-HP enemies can ever chase!
+      if (e.hp <= 0 || !Number.isFinite(e.hp)) {
+        if (e.role === 'splitter') {
+          enterSplitterFuse(ctx, e);
+        } else {
+          ctx.onEnemyKilled(e, 'cleanup');
+        }
+        continue;
+      }
+
       // Per-entity hitstop micro-freeze (world stays locked 60 FPS)
       if (e.hitstopTimer > 0) continue;
 
       if (e.attackCooldown > 0) {
         e.attackCooldown = Math.max(0, e.attackCooldown - dt);
-      }
-
-      // Volatile Splitter death fuse countdown -> friendly-fire chain detonation!
-      if (e.state === 'fuse') {
-        e.stateTimer -= dt;
-        e.vx = 0;
-        e.vy = 0;
-        if (e.stateTimer <= 0) {
-          this.detonateSplitter(ctx, e);
-        }
-        continue;
       }
 
       // Wall-stunned or recovery states
