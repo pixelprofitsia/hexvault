@@ -1,0 +1,1382 @@
+/* ==========================================================================
+   HEXVAULT — Into the Spider-Verse Comic Graphic-Novel UI System
+   Palette Contract:
+     Ink #0B0A14 | Base #1B1A2E | Trim #24233D | Paper #F8F7FF
+     Cyan #00F0FF | Gold #FFE600 | Magenta #FF1E6E | Emerald #00F5A0
+   ========================================================================== */
+
+:root {
+  --hv-ink: #0b0a14;
+  --hv-surface-0: #121120;
+  --hv-surface-1: #1b1a2e;
+  --hv-surface-2: #24233d;
+  --hv-surface-3: #302e50;
+  --hv-muted: #9b99bf;
+  --hv-paper: #f8f7ff;
+  --hv-cyan: #00f0ff;
+  --hv-gold: #ffe600;
+  --hv-magenta: #ff1e6e;
+  --hv-emerald: #00f5a0;
+  --hv-cobalt: #3a86ff;
+  --hv-violet: #a855f7;
+  --hv-amber: #ff7a00;
+  --hv-crimson: #ff4d3d;
+
+  --hv-font-display: 'Impact', 'Arial Black', 'Trebuchet MS', system-ui, sans-serif;
+  --hv-font-body: 'Trebuchet MS', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  --hv-border: 3.5px solid var(--hv-ink);
+  --hv-shadow: 5px 5px 0 var(--hv-ink);
+  --hv-shadow-sm: 3px 3px 0 var(--hv-ink);
+  --hv-shadow-lg: 7px 7px 0 var(--hv-ink);
+  --hv-skew: -4deg;
+  --hv-unskew: 4deg;
+
+  --hv-safe-top: max(10px, env(safe-area-inset-top));
+  --hv-safe-bottom: max(10px, env(safe-area-inset-bottom));
+  --hv-safe-left: max(12px, env(safe-area-inset-left));
+  --hv-safe-right: max(12px, env(safe-area-inset-right));
+}
+
+.hv-app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  font-family: var(--hv-font-body);
+  color: var(--hv-paper);
+  box-sizing: border-box;
+}
+
+.hv-app *,
+.hv-app *::before,
+.hv-app *::after {
+  box-sizing: border-box;
+}
+
+.hv-interactive {
+  pointer-events: auto;
+}
+
+/* Focus Ring for Keyboard & Gamepad Navigation */
+.hv-app button:focus-visible,
+.hv-app input:focus-visible,
+.hv-app select:focus-visible,
+.hv-app [tabindex]:focus-visible {
+  outline: 3px solid var(--hv-gold);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgba(11, 10, 20, 0.85), var(--hv-shadow);
+}
+
+/* Macro Ben-Day Halftone Pattern (7px dot pitch — zero shimmer) */
+.hv-halftone-bg {
+  background-image: radial-gradient(circle, rgba(11, 10, 20, 0.36) 2px, transparent 2.2px);
+  background-size: 7px 7px;
+}
+
+.hv-halftone-accent {
+  position: relative;
+  overflow: hidden;
+}
+
+.hv-halftone-accent::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle, rgba(248, 247, 255, 0.08) 1.8px, transparent 2px);
+  background-size: 7px 7px;
+  opacity: 0.9;
+}
+
+[data-halftone='subtle'] .hv-halftone-accent::after {
+  opacity: 0.35;
+}
+
+[data-halftone='off'] .hv-halftone-accent::after,
+[data-halftone='off'] .hv-modal-backdrop::before {
+  opacity: 0 !important;
+}
+
+/* Core Skewed Comic Panel */
+.hv-panel {
+  background: var(--hv-surface-1);
+  border: var(--hv-border);
+  box-shadow: var(--hv-shadow);
+  transform: skewX(var(--hv-skew));
+  color: var(--hv-paper);
+}
+
+.hv-panel-flat {
+  background: var(--hv-surface-1);
+  border: var(--hv-border);
+  box-shadow: var(--hv-shadow);
+  color: var(--hv-paper);
+}
+
+.hv-unskew {
+  transform: skewX(var(--hv-unskew));
+}
+
+.hv-display {
+  font-family: var(--hv-font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: 2px 2px 0 var(--hv-ink);
+}
+
+.hv-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Comic Action Buttons */
+.hv-btn {
+  appearance: none;
+  border: 3px solid var(--hv-ink);
+  background: var(--hv-surface-2);
+  color: var(--hv-paper);
+  font-family: var(--hv-font-display);
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 9px 16px;
+  cursor: pointer;
+  transform: skewX(var(--hv-skew));
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 110ms ease, filter 110ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  user-select: none;
+  min-height: 40px;
+}
+
+.hv-btn > span,
+.hv-btn > strong {
+  transform: skewX(var(--hv-unskew));
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hv-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: skewX(var(--hv-skew)) translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--hv-ink);
+}
+
+.hv-btn:active:not(:disabled) {
+  transform: skewX(var(--hv-skew)) translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--hv-ink);
+}
+
+.hv-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: saturate(0.4);
+}
+
+.hv-btn--gold {
+  background: var(--hv-gold);
+  color: var(--hv-ink);
+}
+
+.hv-btn--cyan {
+  background: var(--hv-cyan);
+  color: var(--hv-ink);
+}
+
+.hv-btn--emerald {
+  background: var(--hv-emerald);
+  color: var(--hv-ink);
+}
+
+.hv-btn--magenta {
+  background: var(--hv-magenta);
+  color: var(--hv-paper);
+}
+
+.hv-btn--violet {
+  background: var(--hv-violet);
+  color: var(--hv-paper);
+}
+
+.hv-btn--lg {
+  font-size: 19px;
+  padding: 13px 26px;
+  min-height: 52px;
+  box-shadow: 6px 6px 0 var(--hv-ink);
+}
+
+.hv-btn--sm {
+  font-size: 12px;
+  padding: 5px 10px;
+  min-height: 30px;
+  border-width: 2.5px;
+  box-shadow: 3px 3px 0 var(--hv-ink);
+}
+
+/* Tag Badges */
+.hv-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 2px solid var(--hv-ink);
+  box-shadow: 2px 2px 0 var(--hv-ink);
+  color: var(--hv-ink);
+}
+
+.hv-tag--kinetic {
+  background: var(--hv-gold);
+}
+
+.hv-tag--spark {
+  background: var(--hv-cyan);
+}
+
+.hv-tag--void {
+  background: var(--hv-violet);
+  color: var(--hv-paper);
+}
+
+.hv-tag--pyro {
+  background: var(--hv-amber);
+}
+
+/* ==========================================================================
+   IN-RUN EDGE HUD (<= 12% viewport area)
+   ========================================================================== */
+
+.hv-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--hv-safe-top) var(--hv-safe-right) var(--hv-safe-bottom) var(--hv-safe-left);
+}
+
+.hv-hud-top {
+  display: grid;
+  grid-template-columns: minmax(220px, 285px) minmax(240px, 1fr) minmax(130px, 220px);
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+}
+
+/* Top-Left Vital + Satchel + Weapons Cluster */
+.hv-hud-tl {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hv-hp-card {
+  background: var(--hv-surface-1);
+  border: 3px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 6px 9px;
+}
+
+.hv-hp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.hv-hp-track {
+  position: relative;
+  height: 15px;
+  background: var(--hv-ink);
+  border: 2px solid var(--hv-ink);
+  overflow: hidden;
+}
+
+.hv-hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ff1e6e 0%, #ff4d3d 100%);
+  transition: width 90ms linear;
+}
+
+.hv-hp-fill--healthy {
+  background: linear-gradient(90deg, #00d084 0%, #00f5a0 100%);
+}
+
+.hv-hp-fill--warn {
+  background: linear-gradient(90deg, #ff7a00 0%, #ffe600 100%);
+}
+
+.hv-hp-segments {
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent 18px,
+    rgba(11, 10, 20, 0.45) 18px,
+    rgba(11, 10, 20, 0.45) 20px
+  );
+  pointer-events: none;
+}
+
+.hv-shield-pips {
+  display: flex;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.hv-shield-pip {
+  flex: 1;
+  height: 6px;
+  background: var(--hv-surface-0);
+  border: 1.5px solid var(--hv-ink);
+}
+
+.hv-shield-pip--active {
+  background: var(--hv-cyan);
+  box-shadow: 0 0 6px rgba(0, 240, 255, 0.65);
+}
+
+/* Unbanked Loot Satchel Pill */
+.hv-satchel-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hv-satchel {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--hv-surface-1);
+  border: 3px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.hv-satchel--pulse {
+  animation: hv-satchel-pulse 360ms ease-out;
+}
+
+.hv-satchel-shard {
+  color: var(--hv-gold);
+  font-family: var(--hv-font-display);
+  font-size: 15px;
+}
+
+.hv-satchel-greed {
+  background: var(--hv-gold);
+  color: var(--hv-ink);
+  padding: 1px 5px;
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+  border: 1.5px solid var(--hv-ink);
+}
+
+.hv-satchel-bp {
+  background: var(--hv-cyan);
+  color: var(--hv-ink);
+  padding: 1px 5px;
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+  border: 1.5px solid var(--hv-ink);
+}
+
+/* Compact 4/5 Auto-Weapon Strip */
+.hv-weapon-strip {
+  display: flex;
+  gap: 5px;
+}
+
+.hv-weapon-slot {
+  width: 46px;
+  background: var(--hv-surface-1);
+  border: 2.5px solid var(--hv-ink);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 3px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.hv-weapon-slot--empty {
+  opacity: 0.42;
+  background: var(--hv-surface-0);
+}
+
+.hv-weapon-slot--evo {
+  border-color: var(--hv-gold);
+  box-shadow: 0 0 10px rgba(255, 230, 0, 0.55), 3px 3px 0 var(--hv-ink);
+}
+
+.hv-weapon-abbr {
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--hv-paper);
+}
+
+.hv-weapon-pips {
+  display: flex;
+  gap: 2px;
+}
+
+.hv-weapon-pip {
+  width: 6px;
+  height: 5px;
+  background: var(--hv-surface-0);
+  border: 1px solid var(--hv-ink);
+}
+
+.hv-weapon-pip--on {
+  background: var(--hv-cyan);
+}
+
+.hv-weapon-pip--evo {
+  background: var(--hv-gold);
+}
+
+/* Top-Center Thin Comic XP Bar + Wave / Boss Pill */
+.hv-hud-tc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 560px;
+  justify-self: center;
+}
+
+.hv-xp-wrap {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hv-lvl-pill {
+  background: var(--hv-gold);
+  color: var(--hv-ink);
+  border: 3px solid var(--hv-ink);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  transform: skewX(-6deg);
+  padding: 2px 8px;
+  font-family: var(--hv-font-display);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.hv-xp-track {
+  flex: 1;
+  height: 11px;
+  background: var(--hv-surface-0);
+  border: 2.5px solid var(--hv-ink);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  transform: skewX(-6deg);
+  overflow: hidden;
+}
+
+.hv-xp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #00f5a0 0%, #00f0ff 60%, #ffe600 100%);
+  transition: width 90ms linear;
+}
+
+.hv-wave-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--hv-surface-1);
+  border: 3px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 4px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hv-wave-pill--portal {
+  border-color: var(--hv-emerald);
+  box-shadow: 0 0 12px rgba(0, 245, 160, 0.5), 4px 4px 0 var(--hv-ink);
+  animation: hv-portal-pulse 1.2s ease-in-out infinite;
+}
+
+.hv-portal-bar {
+  width: 72px;
+  height: 8px;
+  background: var(--hv-ink);
+  border: 1.5px solid var(--hv-emerald);
+  overflow: hidden;
+}
+
+.hv-portal-bar-fill {
+  height: 100%;
+  background: var(--hv-emerald);
+}
+
+/* Dramatic 2-Phase Boss Ink HP Bar */
+.hv-boss-bar {
+  width: 100%;
+  background: var(--hv-surface-1);
+  border: 3.5px solid var(--hv-ink);
+  box-shadow: 5px 5px 0 var(--hv-ink);
+  transform: skewX(-4deg);
+  padding: 6px 11px;
+}
+
+.hv-boss-bar--p2 {
+  border-color: var(--hv-magenta);
+  box-shadow: 0 0 16px rgba(255, 30, 110, 0.55), 5px 5px 0 var(--hv-ink);
+}
+
+.hv-boss-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 4px;
+  gap: 8px;
+}
+
+.hv-boss-name {
+  font-family: var(--hv-font-display);
+  font-size: 15px;
+  color: var(--hv-gold);
+  letter-spacing: 0.05em;
+}
+
+.hv-boss-phase {
+  background: var(--hv-magenta);
+  color: var(--hv-paper);
+  border: 2px solid var(--hv-ink);
+  padding: 1px 7px;
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+}
+
+.hv-boss-track {
+  position: relative;
+  height: 16px;
+  background: var(--hv-ink);
+  border: 2px solid var(--hv-ink);
+  overflow: hidden;
+}
+
+.hv-boss-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ff1e6e 0%, #ff7a00 100%);
+  transition: width 80ms linear;
+}
+
+.hv-boss-fill--p2 {
+  background: linear-gradient(90deg, #ff1e6e 0%, #ffe600 100%);
+}
+
+.hv-boss-phase-notch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 3px;
+  background: var(--hv-paper);
+  box-shadow: 0 0 4px var(--hv-ink);
+}
+
+/* Top-Right Compact Controls */
+.hv-hud-tr {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.hv-hud-tr-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hv-stat-chip {
+  background: var(--hv-surface-1);
+  border: 2.5px solid var(--hv-ink);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 3px 9px;
+  font-family: var(--hv-font-display);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Bottom Dock: Dash + 3 Active Spells */
+.hv-hud-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  position: relative;
+}
+
+.hv-spell-dock {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 4px 10px;
+}
+
+.hv-spell-slot {
+  position: relative;
+  width: 72px;
+  height: 74px;
+  background: var(--hv-surface-1);
+  border: 3.5px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 4px;
+  overflow: hidden;
+}
+
+.hv-spell-slot--ready {
+  border-color: var(--hv-ink);
+}
+
+.hv-spell-slot--active {
+  box-shadow: 0 0 14px var(--hv-gold), 4px 4px 0 var(--hv-ink);
+}
+
+.hv-spell-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hv-spell-key {
+  position: relative;
+  z-index: 2;
+  background: var(--hv-ink);
+  color: var(--hv-gold);
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+  padding: 1px 6px;
+  letter-spacing: 0.04em;
+}
+
+.hv-spell-subkey {
+  position: relative;
+  z-index: 2;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--hv-muted);
+  letter-spacing: 0.03em;
+}
+
+.hv-spell-label {
+  position: relative;
+  z-index: 2;
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.05;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hv-spell-cd-num {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--hv-font-display);
+  font-size: 20px;
+  color: var(--hv-paper);
+  text-shadow: 2px 2px 0 var(--hv-ink), -1px -1px 0 var(--hv-ink);
+  background: rgba(11, 10, 20, 0.35);
+}
+
+.hv-dash-pips {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+}
+
+.hv-dash-pip {
+  width: 12px;
+  height: 7px;
+  border: 1.5px solid var(--hv-ink);
+  background: var(--hv-surface-0);
+}
+
+.hv-dash-pip--full {
+  background: var(--hv-cyan);
+  box-shadow: 0 0 6px var(--hv-cyan);
+}
+
+/* ==========================================================================
+   MOBILE TOUCH OVERLAY (deviceType === 'touch')
+   ========================================================================== */
+
+.hv-touch-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.hv-touch-stick-zone {
+  position: absolute;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 138px;
+  height: 138px;
+  border-radius: 50%;
+  background: rgba(27, 26, 46, 0.58);
+  border: 3.5px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 var(--hv-ink), inset 0 0 0 2px rgba(0, 240, 255, 0.35);
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hv-touch-stick-knob {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--hv-cyan);
+  border: 3px solid var(--hv-ink);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  pointer-events: none;
+}
+
+.hv-touch-actions {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 210px;
+  height: 205px;
+  pointer-events: none;
+}
+
+.hv-touch-btn {
+  position: absolute;
+  border-radius: 50%;
+  border: 3.5px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  background: var(--hv-surface-1);
+  color: var(--hv-paper);
+  font-family: var(--hv-font-display);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+}
+
+.hv-touch-btn:active {
+  transform: scale(0.93);
+}
+
+/* Primary Dash anchor >= 64px */
+.hv-touch-btn--dash {
+  right: 4px;
+  bottom: 4px;
+  width: 72px;
+  height: 72px;
+  background: var(--hv-cyan);
+  color: var(--hv-ink);
+  font-size: 14px;
+}
+
+/* 3 Spell arc buttons >= 52px with >= 16px gutter */
+.hv-touch-btn--weapon {
+  right: 96px;
+  bottom: 8px;
+  width: 58px;
+  height: 58px;
+  border-color: var(--hv-gold);
+}
+
+.hv-touch-btn--offhand {
+  right: 84px;
+  bottom: 88px;
+  width: 58px;
+  height: 58px;
+  border-color: var(--hv-violet);
+}
+
+.hv-touch-btn--mount {
+  right: 8px;
+  bottom: 100px;
+  width: 58px;
+  height: 58px;
+  border-color: var(--hv-emerald);
+}
+
+/* ==========================================================================
+   MODAL BACKDROP & LEVEL-UP COMIC ISSUE CARDS
+   ========================================================================== */
+
+.hv-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(11, 10, 20, 0.78);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: var(--hv-safe-top) var(--hv-safe-right) var(--hv-safe-bottom) var(--hv-safe-left);
+  pointer-events: auto;
+  z-index: 40;
+  overflow-y: auto;
+}
+
+.hv-modal-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle, rgba(0, 240, 255, 0.14) 2px, transparent 2.4px);
+  background-size: 8px 8px;
+  opacity: 0.85;
+}
+
+.hv-draft-container {
+  position: relative;
+  z-index: 2;
+  width: min(1020px, 100%);
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.hv-draft-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.hv-draft-banner {
+  background: var(--hv-gold);
+  color: var(--hv-ink);
+  border: 4px solid var(--hv-ink);
+  box-shadow: 6px 6px 0 var(--hv-ink);
+  transform: skewX(-6deg);
+  padding: 6px 24px;
+  font-family: var(--hv-font-display);
+  font-size: clamp(22px, 3vw, 32px);
+  letter-spacing: 0.06em;
+}
+
+.hv-draft-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  width: 100%;
+}
+
+.hv-draft-card {
+  position: relative;
+  background: var(--hv-surface-1);
+  border: 4px solid var(--hv-ink);
+  box-shadow: 7px 7px 0 var(--hv-ink);
+  transform: skewX(-3deg);
+  padding: 16px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--hv-paper);
+  transition: transform 110ms ease, box-shadow 110ms ease, border-color 110ms ease;
+  animation: hv-card-pop 220ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+
+.hv-draft-card:nth-child(2) {
+  animation-delay: 50ms;
+}
+
+.hv-draft-card:nth-child(3) {
+  animation-delay: 100ms;
+}
+
+.hv-draft-card:hover,
+.hv-draft-card:focus-visible {
+  transform: skewX(-3deg) translateY(-6px) scale(1.02);
+  box-shadow: 10px 12px 0 var(--hv-ink);
+  border-color: var(--hv-gold);
+}
+
+.hv-draft-card--evo {
+  background: linear-gradient(160deg, #271b48 0%, #1b1a2e 65%);
+  border-color: var(--hv-gold);
+  box-shadow: 0 0 22px rgba(255, 230, 0, 0.42), 7px 7px 0 var(--hv-ink);
+}
+
+.hv-draft-ribbon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.hv-draft-badge {
+  padding: 3px 10px;
+  border: 2.5px solid var(--hv-ink);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  font-family: var(--hv-font-display);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--hv-ink);
+}
+
+.hv-draft-emblem {
+  height: 82px;
+  border: 3px solid var(--hv-ink);
+  background: var(--hv-surface-0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.hv-draft-title {
+  font-family: var(--hv-font-display);
+  font-size: 20px;
+  line-height: 1.1;
+  color: var(--hv-paper);
+  text-shadow: 2px 2px 0 var(--hv-ink);
+}
+
+.hv-draft-subtitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--hv-cyan);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.hv-draft-desc {
+  font-size: 14px;
+  line-height: 1.35;
+  color: #e4e2f8;
+  min-height: 38px;
+}
+
+.hv-draft-footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 2px dashed rgba(248, 247, 255, 0.16);
+}
+
+.hv-key-badge {
+  background: var(--hv-ink);
+  color: var(--hv-gold);
+  border: 2px solid var(--hv-gold);
+  padding: 2px 8px;
+  font-family: var(--hv-font-display);
+  font-size: 13px;
+}
+
+/* ==========================================================================
+   SAFEHOUSE HUB SCREEN (4 Tabs + Animated Comic Paper-Doll)
+   ========================================================================== */
+
+.hv-hub {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 22% 20%, #262344 0%, #151427 52%, #0b0a14 100%);
+  display: flex;
+  flex-direction: column;
+  padding: var(--hv-safe-top) var(--hv-safe-right) var(--hv-safe-bottom) var(--hv-safe-left);
+  gap: 12px;
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+.hv-hub-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  z-index: 2;
+}
+
+.hv-hub-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hv-logo {
+  background: var(--hv-gold);
+  color: var(--hv-ink);
+  border: 4px solid var(--hv-ink);
+  box-shadow: 5px 5px 0 var(--hv-ink);
+  transform: skewX(-6deg);
+  padding: 4px 16px;
+  font-family: var(--hv-font-display);
+  font-size: 24px;
+  letter-spacing: 0.08em;
+}
+
+.hv-hub-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hv-hub-tab {
+  min-height: 40px;
+  padding: 7px 14px;
+}
+
+.hv-hub-tab--active {
+  background: var(--hv-cyan);
+  color: var(--hv-ink);
+}
+
+.hv-currencies {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hv-currency-pill {
+  background: var(--hv-surface-1);
+  border: 3px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 5px 12px;
+  font-family: var(--hv-font-display);
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hv-hub-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 4px 8px;
+  z-index: 2;
+}
+
+.hv-loadout-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 430px) minmax(0, 1fr);
+  gap: 16px;
+  height: 100%;
+  min-height: 440px;
+}
+
+.hv-paperdoll-stage {
+  position: relative;
+  background: linear-gradient(180deg, #24233d 0%, #161528 100%);
+  border: 4px solid var(--hv-ink);
+  box-shadow: 6px 6px 0 var(--hv-ink);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.hv-doll-svg-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 230px;
+}
+
+.hv-doll-bounce {
+  animation: hv-doll-bounce 260ms cubic-bezier(0.2, 1.45, 0.4, 1);
+}
+
+.hv-cape-flutter {
+  transform-origin: 120px 108px;
+  animation: hv-cape-wave 2.4s ease-in-out infinite;
+}
+
+.hv-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hv-slot-card {
+  background: var(--hv-surface-1);
+  border: 3px solid var(--hv-ink);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  padding: 8px 10px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--hv-paper);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: transform 90ms ease, border-color 90ms ease;
+}
+
+.hv-slot-card--selected {
+  border-color: var(--hv-gold);
+  background: var(--hv-surface-2);
+}
+
+.hv-slot-card:hover {
+  transform: translateY(-2px);
+}
+
+.hv-item-card {
+  background: var(--hv-surface-1);
+  border: 3.5px solid var(--hv-ink);
+  box-shadow: 5px 5px 0 var(--hv-ink);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hv-item-card--equipped {
+  border-color: var(--hv-emerald);
+}
+
+.hv-item-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  background: var(--hv-surface-0);
+  border: 2px solid var(--hv-ink);
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+
+/* ==========================================================================
+   EXTRACTION / DEATH SUMMARY SCREEN
+   ========================================================================== */
+
+.hv-summary-panel {
+  position: relative;
+  z-index: 2;
+  width: min(860px, 100%);
+  margin: auto 0;
+  background: var(--hv-surface-1);
+  border: 4px solid var(--hv-ink);
+  box-shadow: 8px 8px 0 var(--hv-ink);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hv-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.hv-summary-box {
+  background: var(--hv-surface-0);
+  border: 3px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hv-kv-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  border-bottom: 1px dashed rgba(248, 247, 255, 0.14);
+  padding-bottom: 4px;
+}
+
+/* ==========================================================================
+   DEBUG SANDBOX HUD
+   ========================================================================== */
+
+.hv-debug {
+  position: absolute;
+  top: calc(var(--hv-safe-top) + 46px);
+  right: var(--hv-safe-right);
+  width: 288px;
+  background: rgba(18, 17, 32, 0.94);
+  border: 3px solid var(--hv-cyan);
+  box-shadow: 5px 5px 0 var(--hv-ink);
+  padding: 10px 12px;
+  pointer-events: auto;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.hv-debug-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.hv-debug-metric {
+  background: var(--hv-surface-1);
+  border: 2px solid var(--hv-ink);
+  padding: 4px 6px;
+  display: flex;
+  justify-content: space-between;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.hv-debug-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* ==========================================================================
+   ANIMATIONS & REDUCED-FLASH COMFORT
+   ========================================================================== */
+
+@keyframes hv-satchel-pulse {
+  0% {
+    transform: skewX(-5deg) scale(1);
+    border-color: var(--hv-gold);
+  }
+  40% {
+    transform: skewX(-5deg) scale(1.1);
+    box-shadow: 0 0 14px var(--hv-gold), 4px 4px 0 var(--hv-ink);
+  }
+  100% {
+    transform: skewX(-5deg) scale(1);
+  }
+}
+
+@keyframes hv-card-pop {
+  0% {
+    opacity: 0;
+    transform: skewX(-3deg) translateY(24px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: skewX(-3deg) translateY(0) scale(1);
+  }
+}
+
+@keyframes hv-cape-wave {
+  0%,
+  100% {
+    transform: rotate(-3deg) skewX(2deg);
+  }
+  50% {
+    transform: rotate(5deg) skewX(-5deg);
+  }
+}
+
+@keyframes hv-doll-bounce {
+  0% {
+    transform: scale(0.92) translateY(6px);
+  }
+  55% {
+    transform: scale(1.06) translateY(-6px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes hv-portal-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 8px rgba(0, 245, 160, 0.35), 4px 4px 0 var(--hv-ink);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(0, 245, 160, 0.8), 4px 4px 0 var(--hv-ink);
+  }
+}
+
+[data-reduced-flash='true'] .hv-wave-pill--portal,
+[data-reduced-flash='true'] .hv-satchel--pulse,
+[data-reduced-flash='true'] .hv-draft-card {
+  animation: none !important;
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS (Steam Deck 1280x800 & Mobile Landscape/Portrait)
+   ========================================================================== */
+
+@media (max-width: 960px) {
+  .hv-draft-cards {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .hv-loadout-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hv-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hv-hud-top {
+    grid-template-columns: minmax(170px, 230px) 1fr auto;
+    gap: 8px;
+  }
+}
+
+@media (max-height: 760px) and (max-width: 1024px) {
+  .hv-spell-slot {
+    width: 60px;
+    height: 62px;
+  }
+}

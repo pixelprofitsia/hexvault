@@ -1,0 +1,319 @@
+import { describe, expect, it } from 'vitest';
+import { LEVEL1_MAP } from '@data/index';
+import type { SimEvent } from '@engine/EventBus';
+import { FIXED_DT } from '@engine/GameLoop';
+import { createEmptyInputFrame } from '@input/types';
+import { createDefaultSave } from '@sim/meta/SaveSchema';
+import { SimWorld } from '@sim/SimWorld';
+import {
+  checkProjectileWallCollision,
+  createCircleCollisionResult,
+  createProjectileCollisionResult,
+  resolveCircleObstacles,
+} from '@sim/spatial/MapCollision';
+import { DASH_IFRAMES_SEC, DASH_LOCKOUT_SEC } from '@sim/systems/DashSystem';
+
+function stepTicks(world: SimWorld, ticks: number, overrides?: Partial<ReturnType<typeof createEmptyInputFrame>>): SimEvent[] {
+  const collected: SimEvent[] = [];
+  for (let i = 0; i < ticks; i++) {
+    const input = createEmptyInputFrame('kbm');
+    if (overrides) {
+      Object.assign(input, overrides);
+    }
+    // Edge-triggered presses apply only on tick 0
+    if (i > 0) {
+      input.dashPressed = false;
+      input.weaponActivePressed = false;
+      input.offhandActivePressed = false;
+      input.mountActivePressed = false;
+      input.pausePressed = false;
+      input.autoAimLockToggle = false;
+      input.debugTogglePressed = false;
+    }
+    world.step(FIXED_DT, input);
+    const drained = world.events.drain();
+    for (let j = 0; j < drained.length; j++) {
+      collected.push(drained[j]!);
+    }
+  }
+  return collected;
+}
+
+describe('Combat, i-Frame Dash, Active Spells, Vaulting & Pillar Ricochet', () => {
+  it('enforces 220ms Dash i-frames, 2 charges, sequential recharge, and 120ms input buffer', () => {
+    const world = new SimWorld(createDefaultSave());
+    world.startRun(101);
+
+    expect(world.player.maxDashCharges).toBe(2);
+    expect(world.player.dashCharges).toBe(2);
+
+    // 1. Trigger Dash #1
+    const events1 = stepTicks(world, 1, { moveX: 1, dashPressed: true });
+    expect(events1.some((e) => e.type === 'dash')).toBe(true);
+    expect(world.player.dashCharges).toBe(1);
+    expect(world.player.invulnTimer).toBeCloseTo(DASH_IFRAMES_SEC - FIXED_DT, 2);
+
+    // Place an enemy right on top of player during i-frames -> zero damage taken!
+    world.debugSpawnEnemies(1, 'swarmer');
+    const enemy = world.enemies.find((e) => e.active)!;
+    const hpBefore = world.player.hp;
+    const shieldBefore = world.player.shieldPips;
+    enemy.x = world.player.x;
+    enemy.y = world.player.y;
+    stepTicks(world, 4); // still inside 220ms i-frame window
+    expect(world.player.hp).toBe(hpBefore);
+    expect(world.player.shieldPips).toBe(shieldBefore);
+
+    // 2. Test 120ms Input Buffer: finish dash travel (0.155s ~ 10 ticks), press Dash during lockout
+    // At tick 5 of dash, press Dash while still active/locked out (~100ms remaining < 120ms buffer)
+    stepTicks(world, 2);
+    const pressTickEvents = stepTicks(world, 1, { moveX: 1, dashPressed: true });
+    // Should NOT fire immediately because dash #1 is still travelling / in lockout
+    expect(pressTickEvents.some((e) => e.type === 'dash')).toBe(false);
+    expect(world.player.dashCharges).toBe(1);
+
+    // Advance enough ticks for dash #1 + lockout to finish -> buffered dash #2 fires automatically!
+    const afterLockoutEvents = stepTicks(world, Math.ceil((DASH_LOCKOUT_SEC + 0.16) / FIXED_DT));
+    expect(afterLockoutEvents.some((e) => e.type === 'dash')).toBe(true);
+    expect(world.player.dashCharges).toBe(0);
+
+    // 3. Recharge restores charges sequentially after dashRechargeDuration (~1.8s adjusted by cape)
+    const rechargeDuration = world.player.dashRechargeDuration;
+    expect(rechargeDuration).toBeGreaterThan(1.4);
+    expect(rechargeDuration).toBeLessThanOrEqual(1.85);
+    stepTicks(world, Math.ceil((rechargeDuration + 0.1) / FIXED_DT));
+    expect(world.player.dashCharges).toBeGreaterThanOrEqual(1);
+    stepTicks(world, Math.ceil((rechargeDuration + 0.1) / FIXED_DT));
+    expect(world.player.dashCharges).toBe(2);
+  });
+
+  it('triggers Comic Graze CDR and Vanguard 35% active cooldown refund + crit buff', () => {
+    const world = new SimWorld(createDefaultSave());
+    world.startRun(202);
+    expect(world.player.classId).toBe('vanguard');
+
+    // Put Weapon & Offhand active spells on cooldown first
+    stepTicks(world, 1, {
+      weaponActivePressed: true,
+      offhandActivePressed: true,
+      hasManualAim: true,
+      aimDirX: 1,
+      aimDirY: 0,
+    });
+    const weaponCdBefore = world.player.spells.weapon.cooldownRemaining;
+    const offhandCdBefore = world.player.spells.offhand.cooldownRemaining;
+    expect(weaponCdBefore).toBeGreaterThan(4.0);
+    expect(offhandCdBefore).toBeGreaterThan(8.0);
+
+    // Place a bulky Shielder directly along the player's dash line so Dash passes through it
+    world.debugSpawnEnemies(1, 'shielder');
+    const target = world.enemies.find((e) => e.active && e.role === 'shielder')!;
+    target.x = world.player.x + 70;
+    target.y = world.player.y;
+    target.hp = 5000;
+    target.maxHp = 5000;
+
+    const dashEvents = stepTicks(world, 10, { moveX: 1, moveY: 0, dashPressed: true });
+    expect(dashEvents.some((e) => e.type === 'graze')).toBe(true);
+
+    // Vanguard passive refunds 35% of active spell max cooldowns and activates graze crit buff!
+    expect(world.player.grazeBuffTimer).toBeGreaterThan(2.0);
+    expect(world.player.spells.weapon.cooldownRemaining).toBeLessThan(
+      weaponCdBefore - world.player.spells.weapon.cooldownMax * 0.3,
+    );
+    expect(world.player.spells.offhand.cooldownRemaining).toBeLessThan(
+      offhandCdBefore - world.player.spells.offhand.cooldownMax * 0.3,
+    );
+  });
+
+  it('activates all 3 Active Item Spells on cooldown and scales spell damage with in-run power', () => {
+    const world = new SimWorld(createDefaultSave());
+    world.startRun(303);
+
+    // 1. Cast Weapon Active alone against a high-HP target to measure clean Lv 1 baseline damage
+    world.debugSpawnEnemies(1, 'swarmer');
+    const dummy1 = world.enemies.find((e) => e.active && e.role === 'swarmer')!;
+    dummy1.x = world.player.x + 110;
+    dummy1.y = world.player.y;
+    dummy1.hp = 10000;
+    dummy1.maxHp = 10000;
+
+    const weaponOnlyEvents = stepTicks(world, 2, {
+      weaponActivePressed: true,
+      hasManualAim: true,
+      aimDirX: 1,
+      aimDirY: 0,
+    });
+    expect(weaponOnlyEvents.some((e) => e.type === 'spell_cast' && e.slot === 'weapon')).toBe(true);
+    expect(world.player.spells.weapon.cooldownRemaining).toBeGreaterThan(0);
+
+    const lowHit = weaponOnlyEvents.find(
+      (e) => e.type === 'hit' && e.sourceId === 'flash_cleave' && e.enemyId === dummy1.id,
+    );
+    expect(lowHit).toBeDefined();
+    const lowBaseDamage =
+      lowHit && lowHit.type === 'hit'
+        ? lowHit.isCrit
+          ? lowHit.damage / world.player.critDamageMult
+          : lowHit.damage
+        : 0;
+    expect(lowBaseDamage).toBeGreaterThan(0);
+
+    // 2. Also cast Offhand & Mount Active Spells and verify cooldowns + active Mount surge timer
+    const utilityEvents = stepTicks(world, 2, {
+      offhandActivePressed: true,
+      mountActivePressed: true,
+      hasManualAim: true,
+      aimDirX: 1,
+      aimDirY: 0,
+    });
+    expect(utilityEvents.some((e) => e.type === 'spell_cast' && e.slot === 'offhand')).toBe(true);
+    expect(utilityEvents.some((e) => e.type === 'spell_cast' && e.slot === 'mount')).toBe(true);
+    expect(world.player.spells.offhand.cooldownRemaining).toBeGreaterThan(0);
+    expect(world.player.spells.mount.cooldownRemaining).toBeGreaterThan(0);
+    expect(world.player.mountActiveTimer).toBeGreaterThan(2.5);
+
+    // 3. Level up in-run 5 times to scale live in-run weapon power, cool down weapon active, and recast
+    for (let lv = 0; lv < 5; lv++) {
+      world.debugTriggerLevelUp();
+      const upgradeWep =
+        world.draftOptions.find((o) => o.targetId === 'arc_cleaver') ?? world.draftOptions[0]!;
+      world.selectDraftOption(upgradeWep.id);
+    }
+
+    world.debugToggleGodMode();
+    for (let t = 0; t < Math.ceil(7.0 / FIXED_DT); t++) {
+      if (world.phase === 'level_up') {
+        const opt = world.draftOptions[0];
+        if (opt) world.selectDraftOption(opt.id);
+      }
+      stepTicks(world, 1);
+    }
+    expect(world.player.spells.weapon.cooldownRemaining).toBe(0);
+
+    const existingIds = new Set(world.enemies.filter((e) => e.active).map((e) => e.id));
+    world.debugSpawnEnemies(1, 'swarmer');
+    const dummy2 = world.enemies.find((e) => e.active && !existingIds.has(e.id))!;
+    expect(dummy2).toBeDefined();
+
+    // Aim east (+X) on tick N, position target east, then cast Flash-Cleave on tick N+1
+    stepTicks(world, 1, { hasManualAim: true, aimDirX: 1, aimDirY: 0 });
+    dummy2.x = world.player.x + 110;
+    dummy2.y = world.player.y;
+    dummy2.hp = 10000;
+    dummy2.maxHp = 10000;
+
+    const castEventsHigh = stepTicks(world, 2, {
+      weaponActivePressed: true,
+      hasManualAim: true,
+      aimDirX: 1,
+      aimDirY: 0,
+    });
+    const highHit = castEventsHigh.find(
+      (e) => e.type === 'hit' && e.sourceId === 'flash_cleave' && e.enemyId === dummy2.id,
+    );
+    expect(highHit).toBeDefined();
+    const highBaseDamage =
+      highHit && highHit.type === 'hit'
+        ? highHit.isCrit
+          ? highHit.damage / world.player.critDamageMult
+          : highHit.damage
+        : 0;
+    expect(highBaseDamage).toBeGreaterThan(lowBaseDamage * 1.25);
+  });
+
+  it('distinguishes SOLID_WALL vs LOW_BARRIER vaulting and safely pushes out when ending inside a barrier', () => {
+    const solid = LEVEL1_MAP.obstacles.find((o) => o.kind === 'SOLID_WALL')!;
+    const low = LEVEL1_MAP.obstacles.find((o) => o.kind === 'LOW_BARRIER' && o.vaultableByDash)!;
+    expect(solid).toBeDefined();
+    expect(low).toBeDefined();
+
+    const col = createCircleCollisionResult();
+
+    // Walking (canVault=false) is blocked by BOTH SOLID_WALL and LOW_BARRIER
+    resolveCircleObstacles(solid.x, solid.y, 18, false, LEVEL1_MAP, col);
+    expect(col.hit).toBe(true);
+    expect(col.hitSolidWall).toBe(true);
+
+    resolveCircleObstacles(low.x, low.y, 18, false, LEVEL1_MAP, col);
+    expect(col.hit).toBe(true);
+    expect(col.hitSolidWall).toBe(false);
+    // Safe nearest-edge pushout moves circle outside the barrier footprint
+    const pushedDist = Math.hypot(col.x - low.x, col.y - low.y);
+    expect(pushedDist).toBeGreaterThan(10);
+
+    // Vaulting (canVault=true) passes freely over LOW_BARRIER...
+    resolveCircleObstacles(low.x, low.y, 18, true, LEVEL1_MAP, col);
+    expect(col.hit).toBe(false);
+    expect(col.x).toBe(low.x);
+    expect(col.y).toBe(low.y);
+
+    // ...while STILL colliding with SOLID_WALL!
+    resolveCircleObstacles(solid.x, solid.y, 18, true, LEVEL1_MAP, col);
+    expect(col.hit).toBe(true);
+    expect(col.hitSolidWall).toBe(true);
+  });
+
+  it('ricochets ricochet_repeater bolts off arena SOLID_WALL pillars', () => {
+    const solidPillar = LEVEL1_MAP.obstacles.find(
+      (o) => o.kind === 'SOLID_WALL' && o.blocksProjectiles && o.shape === 'rect',
+    )!;
+    expect(solidPillar).toBeDefined();
+
+    // 1. Unit-check checkProjectileWallCollision reflection normal
+    const projHit = createProjectileCollisionResult();
+    const halfW = (solidPillar.width ?? 64) * 0.5;
+    const hit = checkProjectileWallCollision(
+      solidPillar.x - halfW - 30,
+      solidPillar.y,
+      solidPillar.x - halfW + 2,
+      solidPillar.y,
+      6,
+      LEVEL1_MAP,
+      projHit,
+    );
+    expect(hit).toBe(true);
+    expect(projHit.normalX).toBeLessThan(-0.5);
+
+    // 2. End-to-end live sim check with equipped ricochet_repeater firing Fan the Hammer into a pillar
+    const save = createDefaultSave();
+    save.ownedGear['ricochet_repeater'] = { level: 1 };
+    save.equippedGear.weapon = 'ricochet_repeater';
+    const world = new SimWorld(save);
+    world.debugToggleGodMode();
+    world.startRun(404);
+
+    // Position player right next to the left face of solidPillar and fire Fan the Hammer straight right (+X)
+    const p = world.player as { x: number; y: number; prevX: number; prevY: number };
+    p.x = solidPillar.x - halfW - 60;
+    p.y = solidPillar.y;
+    p.prevX = p.x;
+    p.prevY = p.y;
+
+    stepTicks(world, 1, {
+      weaponActivePressed: true,
+      hasManualAim: true,
+      aimDirX: 1,
+      aimDirY: 0,
+    });
+
+    const initialBolts = world.projectiles.filter(
+      (pr) => pr.active && pr.friendly && pr.sourceId === 'fan_the_hammer',
+    );
+    expect(initialBolts.length).toBeGreaterThanOrEqual(8);
+    const maxBouncesInitial = Math.max(...initialBolts.map((b) => b.bouncesLeft));
+    expect(maxBouncesInitial).toBeGreaterThanOrEqual(2);
+
+    // Step forward ~12 ticks so bolts strike the pillar and reflect backward (vx < 0) with decremented bouncesLeft
+    stepTicks(world, 12);
+    const bouncedBolt = world.projectiles.find(
+      (pr) =>
+        pr.active &&
+        pr.friendly &&
+        pr.sourceId === 'fan_the_hammer' &&
+        pr.bouncesLeft < maxBouncesInitial &&
+        pr.vx < 0,
+    );
+    expect(bouncedBolt).toBeDefined();
+  });
+});
