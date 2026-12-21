@@ -96,14 +96,18 @@ git --work-tree="$REPO_ROOT/dist" add -A
 TREE_HASH="$(git write-tree)"
 unset GIT_INDEX_FILE
 
-PARENT_ARGS=()
+PARENT_SHA=""
 if git rev-parse -q --verify refs/heads/gh-pages >/dev/null; then
-  PARENT_ARGS=(-p "$(git rev-parse refs/heads/gh-pages)")
+  PARENT_SHA="$(git rev-parse refs/heads/gh-pages)"
 elif git rev-parse -q --verify refs/remotes/origin/gh-pages >/dev/null; then
-  PARENT_ARGS=(-p "$(git rev-parse refs/remotes/origin/gh-pages)")
+  PARENT_SHA="$(git rev-parse refs/remotes/origin/gh-pages)"
 fi
 
-COMMIT_HASH="$(git commit-tree "$TREE_HASH" "${PARENT_ARGS[@]}" -m "Deploy HEXVAULT $VERSION to GitHub Pages")"
+if [[ -n "$PARENT_SHA" ]]; then
+  COMMIT_HASH="$(git commit-tree "$TREE_HASH" -p "$PARENT_SHA" -m "Deploy HEXVAULT $VERSION to GitHub Pages")"
+else
+  COMMIT_HASH="$(git commit-tree "$TREE_HASH" -m "Deploy HEXVAULT $VERSION to GitHub Pages")"
+fi
 git update-ref refs/heads/gh-pages "$COMMIT_HASH"
 git push origin gh-pages
 
