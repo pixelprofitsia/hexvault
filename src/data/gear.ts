@@ -11,11 +11,11 @@ export const GEAR_ITEMS: readonly GearItemDef[] = [
   // =========================================================================
   {
     id: 'arc_cleaver',
-    name: 'Arc Cleaver',
+    name: 'Ivory Greatsword',
     slot: 'weapon',
-    tagline: 'Razor crescent auto-slashes + armor-shredding Flash-Cleave.',
+    tagline: 'Massive white-steel broadblade + shield-piercing Flash-Cleave.',
     description:
-      'Auto-sweeps crisp comic arcs that cleave packs. Active unleashes an oversized shield-piercing crescent that crits low-HP targets.',
+      'Auto-sweeps razor-crisp radiant sword arcs through undead packs. Active unleashes an oversized shield-piercing crescent that crits low-HP foes.',
     starter: true,
     tags: ['kinetic', 'spark'],
     accentColor: '#FFE600',
@@ -23,7 +23,7 @@ export const GEAR_ITEMS: readonly GearItemDef[] = [
     activeSpell: {
       id: 'flash_cleave',
       name: 'Flash-Cleave',
-      description: '115° sweeping ink crescent (245u) that pierces shields and crits foes under 30% HP.',
+      description: '115° sweeping radiant greatsword arc (245u) that pierces shields and crits foes under 30% HP.',
       slotSource: 'weapon',
       cooldownSec: 5.5,
       damageCoeff: 2.6,
@@ -132,18 +132,18 @@ export const GEAR_ITEMS: readonly GearItemDef[] = [
   // =========================================================================
   {
     id: 'aegis_grimoire',
-    name: 'Aegis Grimoire',
+    name: 'Ivory Tower Shield',
     slot: 'offhand',
-    tagline: 'Erases enemy bullets & marks crowds for execution.',
+    tagline: 'Erases vampire bolts & marks undead crowds for execution.',
     description:
-      'Maintains a rechargeable Impact Shield. Active blasts a shockwave that deletes enemy projectiles, shoves mobs back, and applies Marked (+25% damage taken).',
+      'Maintains a rechargeable Paladin Ward. Active slams your white tower shield to erase enemy projectiles, shove mobs back, and apply Marked (+25% damage taken).',
     starter: true,
     tags: ['spark', 'void'],
     accentColor: '#00F0FF',
     activeSpell: {
       id: 'aegis_nova',
-      name: 'Aegis Pulse',
-      description: '185u shockwave that erases enemy projectiles, knocks foes back, and applies Marked (+25% dmg, 4s).',
+      name: 'Shield Nova',
+      description: '185u cyan shockwave that erases enemy projectiles, knocks foes back, and applies Marked (+25% dmg, 4s).',
       slotSource: 'offhand',
       cooldownSec: 10.0,
       damageCoeff: 1.85,
@@ -169,7 +169,7 @@ export const GEAR_ITEMS: readonly GearItemDef[] = [
         statDelta: { shieldRegenSec: -2 },
         cdReductionPct: 0.05,
         perkId: 'aegis_erase_refund',
-        perkText: 'Erasing enemy projectiles shaves 0.5s off Aegis Pulse CD each.',
+        perkText: 'Erasing enemy projectiles shaves 0.5s off Shield Nova CD each.',
       },
       { level: 4, shardCost: 130, statDelta: { areaPct: 0.05, maxHpFlat: 10 }, cdReductionPct: 0.05 },
       {
@@ -247,17 +247,17 @@ export const GEAR_ITEMS: readonly GearItemDef[] = [
   // =========================================================================
   {
     id: 'slipstream_mantle',
-    name: 'Slipstream Mantle',
+    name: 'Paladin War-Cloak',
     slot: 'cape',
-    tagline: 'Electrified ink wake that punishes dashing straight through packs.',
+    tagline: 'Ivory battle cloak trailing lightning through dashed undead packs.',
     description:
-      'Trims Dash cooldown and leaves a crackling 1.8s slipstream ribbon behind every Dash that slows and zaps enemies.',
+      'Trims Dash cooldown and trails a crackling 1.8s lightning slipstream behind every Dash that slows and zaps enemies.',
     starter: true,
     tags: ['spark'],
-    accentColor: '#FF4D3D',
+    accentColor: '#F4F6FF',
     dashHook: {
       type: 'static_trail',
-      name: 'Crackle Slipstream',
+      name: 'Lightning Slipstream',
       description: 'Drops a 1.8s lightning ribbon along your Dash path that slows enemies 35% and zaps foes passed through.',
       params: {
         durationSec: 1.8,
@@ -279,7 +279,7 @@ export const GEAR_ITEMS: readonly GearItemDef[] = [
         shardCost: 75,
         statDelta: { moveSpeedPct: 0.03 },
         perkId: 'slipstream_wide_wake',
-        perkText: 'Crackle Slipstream lasts +0.7s longer and widens +30%.',
+        perkText: 'Lightning Slipstream lasts +0.7s longer and widens +30%.',
       },
       { level: 4, shardCost: 130, statDelta: { dashCdPct: 0.04, maxHpFlat: 8 } },
       {
@@ -351,18 +351,18 @@ export const GEAR_ITEMS: readonly GearItemDef[] = [
   // =========================================================================
   {
     id: 'volt_strider',
-    name: 'Volt Strider',
+    name: 'Armored Warhorse',
     slot: 'mount',
-    tagline: 'Kinetic hover-hound that bowls hordes sideways & slams to finish.',
+    tagline: 'White plate warhorse that tramples hordes & finishes in a golden slam.',
     description:
-      'Boosts speed and satchel yield. Active vaults onto the Strider for 3.5s: +60% speed, 50% DR, unstoppable bowling trample, and a skid-slam shockwave. Kills shave 0.12s CD.',
+      'Boosts speed and satchel yield. Active mounts your Armored Warhorse for 3.5s: +60% speed, 50% DR, unstoppable bowling trample, and a shockwave slam. Kills shave 0.12s CD.',
     starter: true,
     tags: ['kinetic', 'spark'],
     accentColor: '#FFE600',
     activeSpell: {
       id: 'trample_overdrive',
-      name: 'Volt Trample',
-      description: '3.5s hover-ride (+60% speed, 50% DR, vault barriers), bowling swarmers sideways and ending in a 195u slam.',
+      name: 'Warhorse Charge',
+      description: '3.5s armored charge (+60% speed, 50% DR, vault barricades), bowling undead sideways and ending in a 195u slam.',
       slotSource: 'mount',
       cooldownSec: 18.0,
       durationSec: 3.5,
@@ -392,7 +392,7 @@ export const GEAR_ITEMS: readonly GearItemDef[] = [
         statDelta: { maxHpFlat: 10 },
         cdReductionPct: 0.05,
         perkId: 'strider_spark_wake',
-        perkText: 'Volt Trample drops crackling shock tracks behind your ride.',
+        perkText: 'Warhorse Charge leaves crackling shock hoof-tracks behind your ride.',
       },
       { level: 4, shardCost: 130, statDelta: { moveSpeedPct: 0.03, satchelBonusPct: 0.05 }, cdReductionPct: 0.05 },
       {

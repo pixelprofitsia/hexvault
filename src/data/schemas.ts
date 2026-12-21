@@ -323,6 +323,7 @@ export interface MapObstacle {
   blocksProjectiles: boolean;
   vaultableByDash: boolean;
   label?: string;
+  propSprite?: string;
 }
 
 export type MapInteractableKind = 'EXTRACTION_PAD' | 'RISK_SHRINE' | 'EXPLOSIVE_PYLON';
@@ -336,6 +337,7 @@ export interface MapInteractable {
   respawnSec?: number;
   zoneId?: string;
   label?: string;
+  propSprite?: string;
   params?: Record<string, number>;
 }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hexvault-v0.2.0';
+const CACHE_NAME = 'hexvault-v0.3.0';
 
 const PRECACHE_URLS = [
   './',
@@ -43,9 +43,14 @@ function isNavigationOrShell(request, url) {
   return path.endsWith('/') || path.endsWith('.html') || path.endsWith('.webmanifest');
 }
 
+function isUnhashedAssetPng(url) {
+  const path = url.pathname;
+  return path.includes('/assets/') && path.endsWith('.png');
+}
+
 function isStaticHashedOrIcon(url) {
   const path = url.pathname;
-  return path.includes('/assets/') || path.includes('/icons/');
+  return (path.includes('/assets/') && !path.endsWith('.png')) || path.includes('/icons/');
 }
 
 self.addEventListener('fetch', (event) => {
@@ -74,7 +79,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for immutable Vite hashed /assets/* and /icons/*
+  // Network-first for unhashed /assets/*.png (hexvault_atlas.png & preview_*.png) so atlas updates never desync
+  if (isUnhashedAssetPng(url)) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => caches.match(request)),
+    );
+    return;
+  }
+
+  // Cache-first for immutable Vite hashed JS/CSS in /assets/* and PWA /icons/*
   if (isStaticHashedOrIcon(url)) {
     event.respondWith(
       caches.match(request).then((cached) => {

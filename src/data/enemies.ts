@@ -1,17 +1,15 @@
 import type { BossDef, EnemyDef } from '@data/schemas';
 
 /**
- * HEXVAULT M1 Enemy Roster (5 distinct tactical roles + Splitter mini-swarmer)
- * & Level 1 Final Boss: The Bailiff of Clocks.
+ * Ashwood Citadel Undead Horde Roster (5 tactical roles + Plague Abomination Crypt Ghouls)
+ * & Level 1 Final Boss: FRANKENSTEIN — The Stitched Titan.
  *
- * Palette adheres strictly to Spider-Verse readability:
- * - Fodder bodies use desaturated slate/mauve/ash-teal so they never fight player VFX.
- * - #FF1E6E is reserved for lethal enemy attacks, beams, and telegraphs.
+ * Canonical IDs are kept 100% unchanged for save & test compatibility.
  */
 export const ENEMIES: readonly EnemyDef[] = [
   {
     id: 'swarmer',
-    name: 'Vault Imp',
+    name: 'Rot Zombie',
     role: 'swarmer',
     maxHp: 28,
     speed: 135,
@@ -22,8 +20,8 @@ export const ENEMIES: readonly EnemyDef[] = [
     shardDropChance: 0.08,
     shardDropAmount: 2,
     threatWeight: 1.0,
-    bodyColor: '#4B4869',
-    accentColor: '#6C6891',
+    bodyColor: '#4B5952',
+    accentColor: '#6C7D74',
     params: {
       separationRadius: 28,
       separationWeight: 1.4,
@@ -31,7 +29,7 @@ export const ENEMIES: readonly EnemyDef[] = [
   },
   {
     id: 'mini_swarmer',
-    name: 'Ink Mite',
+    name: 'Crypt Ghoul',
     role: 'swarmer',
     maxHp: 12,
     speed: 165,
@@ -42,7 +40,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     shardDropChance: 0.04,
     shardDropAmount: 1,
     threatWeight: 0.7,
-    bodyColor: '#5A4F6E',
+    bodyColor: '#564E63',
     accentColor: '#FFB703',
     params: {
       separationRadius: 22,
@@ -51,7 +49,7 @@ export const ENEMIES: readonly EnemyDef[] = [
   },
   {
     id: 'charger',
-    name: 'Gear-Ram',
+    name: 'Undead Knight',
     role: 'charger',
     maxHp: 95,
     speed: 112,
@@ -62,7 +60,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     shardDropChance: 0.25,
     shardDropAmount: 5,
     threatWeight: 2.2,
-    bodyColor: '#5A4F6E',
+    bodyColor: '#514A63',
     accentColor: '#FF7A00',
     params: {
       triggerDist: 320,
@@ -78,7 +76,7 @@ export const ENEMIES: readonly EnemyDef[] = [
   },
   {
     id: 'sniper',
-    name: 'Clock-Eye',
+    name: 'Blood Vampire',
     role: 'sniper',
     maxHp: 65,
     speed: 105,
@@ -89,8 +87,8 @@ export const ENEMIES: readonly EnemyDef[] = [
     shardDropChance: 0.22,
     shardDropAmount: 5,
     threatWeight: 2.5,
-    bodyColor: '#3F5563',
-    accentColor: '#B8FF00',
+    bodyColor: '#3C324A',
+    accentColor: '#FF1E6E',
     params: {
       minRange: 340,
       maxRange: 460,
@@ -106,7 +104,7 @@ export const ENEMIES: readonly EnemyDef[] = [
   },
   {
     id: 'shielder',
-    name: 'Aegis Sentinel',
+    name: 'Tomb Sentinel',
     role: 'shielder',
     maxHp: 145,
     speed: 92,
@@ -130,7 +128,7 @@ export const ENEMIES: readonly EnemyDef[] = [
   },
   {
     id: 'splitter',
-    name: 'Volatile Ticker',
+    name: 'Plague Abomination',
     role: 'splitter',
     maxHp: 75,
     speed: 125,
@@ -141,7 +139,7 @@ export const ENEMIES: readonly EnemyDef[] = [
     shardDropChance: 0.25,
     shardDropAmount: 6,
     threatWeight: 2.4,
-    bodyColor: '#5A4F6E',
+    bodyColor: '#4E5C45',
     accentColor: '#FFB703',
     params: {
       fuseSec: 0.75,
@@ -160,13 +158,13 @@ export function getEnemyDef(id: string): EnemyDef {
 }
 
 /**
- * Level 1 Final Boss — The Bailiff of Clocks.
- * 2-phase telegraphed showdown inside a 560u soft containment ring (~35-45s TTK).
+ * Level 1 Final Boss — FRANKENSTEIN (The Stitched Titan).
+ * Keeps canonical id `'bailiff_of_clocks'` and pattern IDs for full engine/save compatibility.
  */
 export const BOSS_BAILIFF: BossDef = {
   id: 'bailiff_of_clocks',
-  name: 'The Bailiff of Clocks',
-  subtitle: 'Warden of the Shattered Clocktower',
+  name: 'FRANKENSTEIN',
+  subtitle: 'The Stitched Titan',
   maxHp: 5600,
   speed: 118,
   radius: 44,
@@ -175,12 +173,12 @@ export const BOSS_BAILIFF: BossDef = {
   containmentRadius: 560,
   shardReward: 120,
   bossCoreReward: 1,
-  bodyColor: '#29244A',
+  bodyColor: '#2E3B34',
   accentColor: '#FF1E6E',
   patterns: [
     {
       id: 'colossus_cleave',
-      name: 'Colossus Cleave',
+      name: 'Gate-Cleaver Smash',
       phase: 'both',
       telegraphSec: 0.85,
       durationSec: 0.25,
@@ -194,7 +192,7 @@ export const BOSS_BAILIFF: BossDef = {
     },
     {
       id: 'triple_bull_rush',
-      name: 'Triple Bull Rush',
+      name: 'Titan Bull Rush',
       phase: 'both',
       telegraphSec: 0.65,
       durationSec: 0.72,
@@ -212,7 +210,7 @@ export const BOSS_BAILIFF: BossDef = {
     },
     {
       id: 'mortar_barrage',
-      name: 'Pendulum Mortar & Adds',
+      name: 'Thunder Mortar',
       phase: 'both',
       telegraphSec: 0.95,
       durationSec: 0.45,
@@ -227,7 +225,7 @@ export const BOSS_BAILIFF: BossDef = {
     },
     {
       id: 'shockwave_ring',
-      name: 'Chrono Shockwave Ring',
+      name: 'Voltaic Shockwave',
       phase: 2,
       telegraphSec: 0.7,
       durationSec: 2.35,
@@ -241,7 +239,7 @@ export const BOSS_BAILIFF: BossDef = {
     },
     {
       id: 'cross_beam_sweep',
-      name: 'Clockhand Cross-Beam',
+      name: 'Storm Cross-Beam',
       phase: 2,
       telegraphSec: 1.0,
       durationSec: 3.2,

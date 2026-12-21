@@ -12,11 +12,26 @@ interface RunHudProps {
 }
 
 const WEAPON_ABBR: Record<string, string> = {
-  arc_cleaver: 'CLV',
+  arc_cleaver: 'SWD',
   ricochet_repeater: 'RIC',
-  saw_orbitals: 'SAW',
+  saw_orbitals: 'ORB',
   arc_chain_coil: 'ARC',
   acid_ink_pool: 'ACD',
+};
+
+/** Crisp 1-glance action labels for 60px mobile touch buttons & compact HUD dock. */
+const SPELL_SHORT_LABELS: Record<string, string> = {
+  flash_cleave: 'CLEAVE',
+  cleave_wave: 'CLEAVE',
+  fan_the_hammer: 'VOLLEY',
+  fan_burst: 'VOLLEY',
+  aegis_nova: 'SHIELD',
+  projectile_erase_nova: 'SHIELD',
+  ink_singularity: 'VORTEX',
+  gravity_well: 'VORTEX',
+  trample_overdrive: 'CHARGE',
+  trample_surge: 'CHARGE',
+  phase_glide: 'GLIDE',
 };
 
 function formatTime(sec: number): string {
@@ -36,6 +51,8 @@ function getShortSpellLabel(
   fallback: string,
   maxLen = 7,
 ): string {
+  const mapped = SPELL_SHORT_LABELS[spell.spellId];
+  if (mapped) return mapped.slice(0, maxLen);
   if (!spell.name) return fallback;
   const firstToken = spell.name.split(/[\s-]+/)[0] ?? fallback;
   const cleaned = firstToken

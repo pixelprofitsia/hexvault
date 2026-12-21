@@ -30,6 +30,13 @@ const SLOTS: readonly { slot: GearSlot; label: string }[] = [
   { slot: 'mount', label: 'MOUNT' },
 ];
 
+const PREVIEW_ASSETS = {
+  knight: './assets/preview_knight.png',
+  warhorse: './assets/preview_warhorse.png',
+  sword: './assets/preview_sword.png',
+  shield: './assets/preview_shield.png',
+} as const;
+
 const STAT_LABELS: Record<GearStatKey, string> = {
   moveSpeedPct: 'Move Speed',
   areaPct: 'Area',
@@ -54,167 +61,104 @@ function formatTag(tag: BuildTag): string {
   return tag.toUpperCase();
 }
 
+function getSlotThumbnail(slot: GearSlot): string | null {
+  switch (slot) {
+    case 'weapon':
+      return PREVIEW_ASSETS.sword;
+    case 'offhand':
+      return PREVIEW_ASSETS.shield;
+    case 'mount':
+      return PREVIEW_ASSETS.warhorse;
+    default:
+      return null;
+  }
+}
+
 /**
- * Stylized Animated SVG/CSS Spider-Verse Comic Paper-Doll Preview.
- * Reacts immediately to Class, Cape, Weapon, Offhand, and Mount swaps!
+ * Hero Paper-Doll Stage featuring the Nano Banana White Plate Knight & Armored Warhorse
+ * plus clickable Sword & Shield relic badges. Responsive across Desktop & 844x390 Mobile!
  */
 const ComicPaperDoll: React.FC<{
   classId: string;
   equippedGear: Record<GearSlot, string>;
+  selectedSlot: GearSlot;
+  onSelectSlot: (slot: GearSlot) => void;
   bounceKey: number;
-}> = ({ classId, equippedGear, bounceKey }) => {
+}> = ({ classId, equippedGear, selectedSlot, onSelectSlot, bounceKey }) => {
   const cls = getClassDef(classId);
   const weapon = getGearDef(equippedGear.weapon);
   const offhand = getGearDef(equippedGear.offhand);
-  const cape = getGearDef(equippedGear.cape);
   const mount = getGearDef(equippedGear.mount);
 
-  const capePrimary = cape.accentColor || cls.capeColor;
-  const isManta = mount.id === 'gale_manta';
-  const isRepeater = weapon.id === 'ricochet_repeater';
-  const isLantern = offhand.id === 'vortex_lantern';
+  const isSpectralMount = mount.id === 'gale_manta';
+  const knightGlow =
+    classId === 'arc_smith'
+      ? 'drop-shadow(0 0 12px rgba(255, 230, 0, 0.48)) drop-shadow(6px 7px 0 #0B0A14)'
+      : classId === 'hex_broker'
+        ? 'drop-shadow(0 0 12px rgba(168, 85, 247, 0.55)) drop-shadow(6px 7px 0 #0B0A14)'
+        : 'drop-shadow(0 0 10px rgba(0, 240, 255, 0.42)) drop-shadow(6px 7px 0 #0B0A14)';
 
   return (
     <div key={bounceKey} className="hv-doll-svg-wrap hv-doll-bounce">
+      {/* Graphic-novel starburst backdrop tinted by selected class */}
       <svg
-        width="280"
-        height="250"
-        viewBox="0 0 280 250"
-        role="img"
-        aria-label={`${cls.name} Paper Doll Preview`}
+        className="hv-doll-burst"
+        viewBox="0 0 320 240"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
       >
         <polygon
-          points="140,12 162,48 214,26 196,74 256,88 206,120 248,166 192,164 188,214 140,186 92,214 88,164 32,166 74,120 24,88 84,74 66,26 118,48"
+          points="160,8 184,56 244,24 222,78 296,94 236,130 286,184 218,176 212,232 160,196 108,232 102,176 34,184 84,130 24,94 98,78 76,24 136,56"
           fill={cls.accentColor}
-          fillOpacity="0.16"
           stroke="#0B0A14"
-          strokeWidth="2.5"
+          strokeWidth="3"
         />
-
-        <ellipse cx="140" cy="224" rx="84" ry="15" fill="#07060F" fillOpacity="0.72" />
-
-        {isManta ? (
-          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
-            <path
-              d="M36 194 Q92 152 140 170 Q188 152 244 194 Q192 214 140 202 Q88 214 36 194 Z"
-              fill={mount.accentColor}
-              fillOpacity="0.88"
-            />
-            <path d="M140 198 L140 232" stroke="#00F5A0" strokeWidth="5" />
-            <circle cx="94" cy="186" r="5" fill="#F8F7FF" />
-            <circle cx="186" cy="186" r="5" fill="#F8F7FF" />
-          </g>
-        ) : (
-          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
-            <path
-              d="M52 204 L76 174 L204 174 L228 204 L196 214 L84 214 Z"
-              fill={mount.accentColor}
-            />
-            <rect x="64" y="198" width="42" height="14" rx="5" fill="#00F0FF" />
-            <rect x="174" y="198" width="42" height="14" rx="5" fill="#00F0FF" />
-            <polygon points="212,174 242,164 234,188" fill="#FFE600" />
-          </g>
-        )}
-
-        <g className="hv-cape-flutter">
-          <path
-            d="M118 96 Q70 116 44 178 Q86 186 116 168 L138 150 Z"
-            fill={capePrimary}
-            stroke="#0B0A14"
-            strokeWidth="4"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M116 106 Q86 126 68 168 Q94 172 114 158 Z"
-            fill="#FFE600"
-            fillOpacity="0.85"
-            stroke="#0B0A14"
-            strokeWidth="2.5"
-          />
-        </g>
-
-        <g stroke="#0B0A14" strokeWidth="4" strokeLinejoin="round">
-          <polygon points="122,154 136,154 128,204 112,204" fill="#24233D" />
-          <polygon points="144,154 158,154 168,204 152,204" fill="#24233D" />
-          <rect x="108" y="198" width="24" height="10" rx="3" fill={cls.accentColor} />
-          <rect x="148" y="198" width="24" height="10" rx="3" fill={cls.accentColor} />
-        </g>
-
-        <g stroke="#0B0A14" strokeWidth="4" strokeLinejoin="round">
-          <polygon points="114,96 166,96 158,158 122,158" fill="#1B1A2E" />
-          <polygon points="124,104 156,104 148,144 132,144" fill={cls.accentColor} />
-          {classId === 'arc_smith' ? (
-            <>
-              <polygon points="98,94 122,86 120,114 102,114" fill="#FFE600" />
-              <polygon points="182,94 158,86 160,114 178,114" fill="#FFE600" />
-              <rect x="120" y="54" width="40" height="36" rx="8" fill="#24233D" />
-              <rect x="124" y="64" width="32" height="12" rx="4" fill="#00F0FF" />
-              <line x1="140" y1="54" x2="140" y2="38" stroke="#FFE600" strokeWidth="4" />
-              <circle cx="140" cy="36" r="5" fill="#00F0FF" />
-            </>
-          ) : classId === 'hex_broker' ? (
-            <>
-              <polygon points="104,96 124,84 126,112" fill="#A855F7" />
-              <polygon points="176,96 156,84 154,112" fill="#A855F7" />
-              <polygon points="118,88 140,44 162,88" fill="#24233D" />
-              <polygon points="126,72 154,72 140,82" fill="#FFE600" />
-            </>
-          ) : (
-            <>
-              <polygon points="102,96 124,90 120,112" fill="#00F0FF" />
-              <polygon points="178,96 156,90 160,112" fill="#00F0FF" />
-              <circle cx="140" cy="70" r="20" fill="#24233D" />
-              <path d="M124 68 L156 64 L152 76 L126 74 Z" fill="#00F0FF" />
-              <polygon points="126,52 140,42 154,52" fill="#FF4D3D" />
-            </>
-          )}
-        </g>
-
-        {isRepeater ? (
-          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
-            <rect x="168" y="114" width="54" height="16" rx="4" fill={weapon.accentColor} />
-            <rect x="172" y="128" width="14" height="18" rx="3" fill="#24233D" />
-            <circle cx="228" cy="122" r="7" fill="#FFE600" />
-          </g>
-        ) : (
-          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
-            <path
-              d="M174 134 Q212 68 242 84 Q224 128 184 148 Z"
-              fill={weapon.accentColor}
-            />
-            <rect
-              x="164"
-              y="132"
-              width="18"
-              height="9"
-              rx="2"
-              fill="#F8F7FF"
-              transform="rotate(-28 173 136)"
-            />
-          </g>
-        )}
-
-        {isLantern ? (
-          <g stroke="#0B0A14" strokeWidth="3">
-            <polygon points="78,108 98,108 104,134 72,134" fill={offhand.accentColor} />
-            <circle cx="88" cy="122" r="7" fill="#F8F7FF" />
-            <path d="M80 108 Q88 96 96 108" fill="none" stroke="#FFE600" strokeWidth="3" />
-          </g>
-        ) : (
-          <g stroke="#0B0A14" strokeWidth="3" strokeLinejoin="round">
-            <rect
-              x="68"
-              y="102"
-              width="34"
-              height="40"
-              rx="4"
-              fill={offhand.accentColor}
-              transform="rotate(-12 85 122)"
-            />
-            <circle cx="85" cy="122" r="9" fill="#FFE600" />
-          </g>
-        )}
       </svg>
+
+      {/* Grounded comic shadow */}
+      <div className="hv-doll-ground" aria-hidden="true" />
+
+      {/* Rear Heroic Armored Warhorse */}
+      <img
+        src={PREVIEW_ASSETS.warhorse}
+        alt={mount.name}
+        className={`hv-doll-warhorse ${selectedSlot === 'mount' ? 'hv-doll-warhorse--focus' : ''} ${
+          isSpectralMount ? 'hv-doll-warhorse--spectral' : ''
+        }`}
+        draggable={false}
+      />
+
+      {/* Foreground Heroic White Plate Knight */}
+      <img
+        src={PREVIEW_ASSETS.knight}
+        alt={`${cls.name} — White Plate Knight`}
+        className="hv-doll-knight"
+        style={{ filter: knightGlow }}
+        draggable={false}
+      />
+
+      {/* Desktop Floating Weapon & Offhand Relic Emblems */}
+      <button
+        type="button"
+        className={`hv-doll-relic hv-doll-relic--sword ${
+          selectedSlot === 'weapon' ? 'hv-doll-relic--active' : ''
+        }`}
+        title={`Weapon: ${weapon.name}`}
+        onClick={() => onSelectSlot('weapon')}
+      >
+        <img src={PREVIEW_ASSETS.sword} alt={weapon.name} draggable={false} />
+      </button>
+
+      <button
+        type="button"
+        className={`hv-doll-relic hv-doll-relic--shield ${
+          selectedSlot === 'offhand' ? 'hv-doll-relic--active' : ''
+        }`}
+        title={`Offhand: ${offhand.name}`}
+        onClick={() => onSelectSlot('offhand')}
+      >
+        <img src={PREVIEW_ASSETS.shield} alt={offhand.name} draggable={false} />
+      </button>
     </div>
   );
 };
@@ -324,7 +268,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                 : 'Upgradeable in Forge (Lv 1→5)'
               : hasBlueprint
                 ? `Ready to craft (${item.craftCost?.shards ?? 60} Shards)`
-                : 'Drops from Elites, Shrines, or Deeds'}
+                : 'Drops from Elites, Runic Well, or Deeds'}
           </span>
 
           {owned ? (
@@ -412,7 +356,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
       {/* TAB CONTENT */}
       <main className="hv-hub-body">
-        {/* TAB 1: LOADOUT + LIVE PAPER-DOLL */}
+        {/* TAB 1: LOADOUT + LIVE WHITE KNIGHT & WARHORSE PAPER-DOLL */}
         {activeTab === 'loadout' && (
           <div className="hv-loadout-grid">
             {/* LEFT: PAPER-DOLL STAGE + 4 SLOT FRAMES */}
@@ -424,7 +368,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                       {selectedClass.name}
                     </div>
                     <div style={{ fontSize: 11.5, color: '#C8C6E8', fontWeight: 700 }}>
-                      {selectedClass.autoWeaponSlots} Auto-Slots • {selectedClass.baseHp} HP
+                      {selectedClass.title} • {selectedClass.autoWeaponSlots} Slots • {selectedClass.baseHp} HP
                     </div>
                   </div>
                   <span className="hv-tag hv-tag--kinetic">{selectedClass.passiveRule.name}</span>
@@ -457,6 +401,8 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
               <ComicPaperDoll
                 classId={save.selectedClassId}
                 equippedGear={save.equippedGear}
+                selectedSlot={selectedSlot}
+                onSelectSlot={setSelectedSlot}
                 bounceKey={dollBounceKey}
               />
 
@@ -475,13 +421,14 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                   {selectedClass.passiveRule.desc}
                 </div>
 
-                {/* 4 Anchored Comic Gear Slot Frames */}
+                {/* 4 Anchored Comic Gear Slot Frames with Relic Thumbnails */}
                 <div className="hv-slot-grid">
                   {SLOTS.map(({ slot, label }) => {
                     const eqId = save.equippedGear[slot];
                     const def = getGearDef(eqId);
                     const lvl = save.ownedGear[eqId]?.level ?? 1;
                     const isSelected = selectedSlot === slot;
+                    const thumb = getSlotThumbnail(slot);
                     return (
                       <button
                         key={slot}
@@ -489,18 +436,43 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                         className={`hv-slot-card ${isSelected ? 'hv-slot-card--selected' : ''}`}
                         onClick={() => setSelectedSlot(slot)}
                       >
-                        <span
-                          className="hv-display"
-                          style={{ fontSize: 10.5, color: isSelected ? '#FFE600' : '#9B99BF' }}
-                        >
-                          {label} • LV {lvl}
-                        </span>
-                        <span
-                          className="hv-display"
-                          style={{ fontSize: 13, color: def.accentColor, lineHeight: 1.1 }}
-                        >
-                          {def.name}
-                        </span>
+                        <div className="hv-slot-card-inner">
+                          <span className="hv-slot-thumb" aria-hidden="true">
+                            {thumb ? (
+                              <img src={thumb} alt="" draggable={false} />
+                            ) : (
+                              <svg width="18" height="18" viewBox="0 0 20 20">
+                                <path
+                                  d="M10 2 L16 6 L15 18 L10 15 L5 18 L4 6 Z"
+                                  fill={def.accentColor}
+                                  stroke="#0B0A14"
+                                  strokeWidth="2"
+                                />
+                              </svg>
+                            )}
+                          </span>
+                          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                            <span
+                              className="hv-display"
+                              style={{ fontSize: 10, color: isSelected ? '#FFE600' : '#9B99BF' }}
+                            >
+                              {label} • LV {lvl}
+                            </span>
+                            <span
+                              className="hv-display"
+                              style={{
+                                fontSize: 12.5,
+                                color: def.accentColor,
+                                lineHeight: 1.1,
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {def.name}
+                            </span>
+                          </div>
+                        </div>
                       </button>
                     );
                   })}
@@ -549,7 +521,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                     NEXT RAID: {LEVEL1_MAP.name}
                   </div>
                   <div style={{ fontSize: 12.5, color: '#C8C6E8' }}>
-                    Controls: WASD / Left Thumb Move • Space/LB/Tap Dash • Q/E/R or Drag-to-Aim Actives
+                    {LEVEL1_MAP.subtitle} • Boss: {BOSS_BAILIFF.name} ({BOSS_BAILIFF.subtitle})
                   </div>
                 </div>
                 <button
@@ -569,7 +541,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <div className="hv-display" style={{ fontSize: 18, color: '#FFE600', marginBottom: 8 }}>
-                GEAR FORGE • UPGRADE OWNED ITEMS (LV 1 → 5)
+                ARMORY FORGE • UPGRADE OWNED GEAR (LV 1 → 5)
               </div>
               <div className="hv-hub-cards-grid">
                 {ownedItems.map((item) => {
@@ -653,7 +625,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
               </div>
               {unownedItems.length === 0 ? (
                 <div className="hv-panel-flat" style={{ padding: 12, color: '#00F5A0', fontWeight: 700 }}>
-                  All M1 blueprints crafted! Your entire 8-piece Vault arsenal is ready.
+                  All blueprints crafted! Your entire 8-piece Armory is ready for Ashwood Citadel.
                 </div>
               ) : (
                 <div className="hv-hub-cards-grid">
@@ -698,7 +670,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
           </div>
         )}
 
-        {/* TAB 3: EXPEDITION (Level 1 District & Boss Preview) */}
+        {/* TAB 3: EXPEDITION (Ashwood Citadel & FRANKENSTEIN Boss Preview) */}
         {activeTab === 'expedition' && (
           <div className="hv-hub-two-col">
             <section className="hv-item-card hv-halftone-accent" style={{ gap: 10 }}>
@@ -707,22 +679,23 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                   <div className="hv-display" style={{ fontSize: 20, color: '#FFE600' }}>
                     {LEVEL1_MAP.name}
                   </div>
-                  <div style={{ fontSize: 12, color: '#00F0FF', fontWeight: 700 }}>
+                  <div style={{ fontSize: 12, color: '#00F5A0', fontWeight: 700 }}>
                     {LEVEL1_MAP.subtitle} • {LEVEL1_MAP.width}×{LEVEL1_MAP.height}
                   </div>
                 </div>
-                <span className="hv-tag hv-tag--spark">4.5–5 MIN</span>
+                <span className="hv-tag hv-tag--spark">MEDIEVAL UNDEAD</span>
               </div>
 
+              {/* Stylized Medieval Field, Castle, Cottages & Darkwood Tactical Map */}
               <svg
                 viewBox="0 0 260 210"
                 style={{
                   width: '100%',
                   maxHeight: 165,
-                  background: '#121120',
+                  background: '#132018',
                   border: '3px solid #0B0A14',
                 }}
-                aria-label="Shattered Clocktower Plaza Tactical Map"
+                aria-label={`${LEVEL1_MAP.name} Tactical Map`}
               >
                 {LEVEL1_MAP.zones.map((z) => (
                   <rect
@@ -731,41 +704,58 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
                     y={z.y / 10}
                     width={z.width / 10}
                     height={z.height / 10}
-                    fill={z.floorTint ?? '#1B1A2E'}
-                    stroke={z.accentStripeColor ?? '#3B3A5C'}
-                    strokeWidth="1.5"
-                    fillOpacity="0.85"
+                    fill={z.floorTint ?? '#1A2B20'}
+                    stroke={z.accentStripeColor ?? '#2E4A38'}
+                    strokeWidth="1.4"
+                    fillOpacity="0.88"
                   />
                 ))}
-                {LEVEL1_MAP.obstacles.map((o) =>
-                  o.shape === 'circle' ? (
-                    <circle
-                      key={o.id}
-                      cx={o.x / 10}
-                      cy={o.y / 10}
-                      r={(o.radius ?? 40) / 10}
-                      fill="#0B0A14"
-                      stroke="#3B3A5C"
-                      strokeWidth="1"
-                    />
-                  ) : (
+                {LEVEL1_MAP.obstacles.map((o) => {
+                  const sprite = o.propSprite;
+                  if (o.shape === 'circle') {
+                    const isTree = sprite === 'prop_tree';
+                    return (
+                      <circle
+                        key={o.id}
+                        cx={o.x / 10}
+                        cy={o.y / 10}
+                        r={(o.radius ?? 44) / 10}
+                        fill={isTree ? '#1D5E3B' : '#0B0A14'}
+                        stroke={isTree ? '#0B120E' : '#3B3A5C'}
+                        strokeWidth="1.2"
+                      />
+                    );
+                  }
+                  const isCastle = sprite === 'prop_castle';
+                  const isCottage = sprite === 'prop_cottage';
+                  const fill = o.vaultableByDash
+                    ? '#00F0FF'
+                    : isCastle
+                      ? '#3A3A58'
+                      : isCottage
+                        ? '#7C5332'
+                        : '#0B0A14';
+                  const stroke = isCastle ? '#FFE600' : isCottage ? '#FFB703' : '#0B0A14';
+                  return (
                     <rect
                       key={o.id}
                       x={(o.x - (o.width ?? 60) / 2) / 10}
                       y={(o.y - (o.height ?? 40) / 2) / 10}
                       width={(o.width ?? 60) / 10}
                       height={(o.height ?? 40) / 10}
-                      fill={o.vaultableByDash ? '#00F0FF' : '#0B0A14'}
-                      fillOpacity={o.vaultableByDash ? 0.55 : 1}
+                      fill={fill}
+                      stroke={stroke}
+                      strokeWidth={isCastle ? '1.8' : '1'}
+                      fillOpacity={o.vaultableByDash ? 0.65 : 1}
                     />
-                  ),
-                )}
+                  );
+                })}
                 {LEVEL1_MAP.interactables.map((inter) => (
                   <circle
                     key={inter.id}
                     cx={inter.x / 10}
                     cy={inter.y / 10}
-                    r={inter.kind === 'EXTRACTION_PAD' ? 11 : inter.kind === 'RISK_SHRINE' ? 7 : 3.5}
+                    r={inter.kind === 'EXTRACTION_PAD' ? 11 : inter.kind === 'RISK_SHRINE' ? 7 : 3.8}
                     fill={
                       inter.kind === 'EXTRACTION_PAD'
                         ? '#00F5A0'
@@ -780,15 +770,18 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
               </svg>
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11.5 }}>
-                <span style={{ color: '#00F5A0' }}>● Central Rift</span>
-                <span style={{ color: '#FF1E6E' }}>● NW Shrine</span>
-                <span style={{ color: '#FFE600' }}>● 6 Pylons</span>
-                <span style={{ color: '#00F0FF' }}>▬ Vault Rails</span>
+                <span style={{ color: '#FFE600' }}>■ Stone Castle</span>
+                <span style={{ color: '#FFB703' }}>■ Cottages</span>
+                <span style={{ color: '#2ECC71' }}>● Darkwood Oaks</span>
+                <span style={{ color: '#00F5A0' }}>● Citadel Rift</span>
+                <span style={{ color: '#FF1E6E' }}>● Runic Well</span>
+                <span style={{ color: '#00F0FF' }}>▬ Vault Barricades</span>
               </div>
 
               <div style={{ fontSize: 12, color: '#DFDDF7', lineHeight: 1.4 }}>
-                <strong>Stakes:</strong> Hold Rift <strong>4.0s</strong> (<strong>2:30–3:10</strong>) for{' '}
-                <strong>100%</strong> shards, or slay the Boss at <strong>4:00</strong> for{' '}
+                <strong>Citadel Siege Stakes:</strong> Hold the Central Rift <strong>4.0s</strong> (
+                <strong>2:30–3:10</strong>) for <strong>100%</strong> shards, or confront{' '}
+                <strong>{BOSS_BAILIFF.name}</strong> at <strong>4:00</strong> for{' '}
                 <strong>2× Shards + Boss Core</strong>. Death Tether saves <strong>35% + 1 BP</strong>; gear stays safe.
               </div>
 
@@ -813,7 +806,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
             <section className="hv-item-card" style={{ gap: 10 }}>
               <div>
                 <div className="hv-display" style={{ fontSize: 12, color: '#FF1E6E' }}>
-                  DISTRICT FINAL BOSS • 4:00
+                  CITADEL TITAN BOSS • 4:00
                 </div>
                 <div className="hv-display" style={{ fontSize: 22, color: '#FFE600' }}>
                   {BOSS_BAILIFF.name}
@@ -823,7 +816,11 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
 
               <div className="hv-summary-box">
                 <div className="hv-kv-row">
-                  <span>Boss Vitality</span>
+                  <span>Undead Horde</span>
+                  <strong style={{ color: '#00F5A0' }}>Zombies, Vampires, Ghouls &amp; Plague</strong>
+                </div>
+                <div className="hv-kv-row">
+                  <span>Titan Vitality</span>
                   <strong style={{ color: '#FF1E6E' }}>{BOSS_BAILIFF.maxHp.toLocaleString()} HP (2 Phases)</strong>
                 </div>
                 <div className="hv-kv-row">

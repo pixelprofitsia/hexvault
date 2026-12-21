@@ -15,6 +15,26 @@ export const COMIC_PALETTE = {
   plazaTrim: '#24233D',
   streetMark: '#3B3A5C',
 
+  // Moonlit Medieval Meadow & Castle Cobblestone Tokens (v0.3.0)
+  meadowAbyss: '#0B120E',
+  meadowAbyssNum: 0x0b120e,
+  meadowHatch: '#121E17',
+  meadowHatchNum: 0x121e17,
+  meadowCurb: '#0E1712',
+  meadowCurbNum: 0x0e1712,
+  meadowBase: '#16241B',
+  meadowBaseNum: 0x16241b,
+  meadowZone: '#1D2F23',
+  meadowZoneNum: 0x1d2f23,
+  meadowTuft: '#253D2D',
+  meadowTuftNum: 0x253d2d,
+  cobbleBase: '#252A36',
+  cobbleBaseNum: 0x252a36,
+  cobbleRim: '#343B4D',
+  cobbleRimNum: 0x343b4d,
+  ivoryPlate: '#F4F6FF',
+  ivoryPlateNum: 0xf4f6ff,
+
   // Master Ink & Shadows
   ink: '#0B0A14',
   inkNum: 0x0b0a14,

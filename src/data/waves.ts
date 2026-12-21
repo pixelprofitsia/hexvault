@@ -1,18 +1,18 @@
 import type { FormationDef, WaveDef } from '@data/schemas';
 
 /**
- * HEXVAULT M1 — 5-Minute Choreographed Wave Script for Level 1 (Shattered Clocktower Plaza).
- * - 0:00-0:45  W1: Opening Juice (Swarmers + Explosive Pylons)
- * - 0:45-1:30  W2: Spatial Pressure (Chargers + Snipers + Stampede @ 1:05)
- * - 1:30-2:30  W3: Priority Check (Shielders + Closing Ring @ 1:50 + Elite #1 @ 2:10)
- * - 2:30-3:15  W4: Early Extraction Window (2:30-3:10) + Splitters + Pincer Ambush @ 3:05
- * - 3:15-4:00  W5: Overclock Surge + Elite #2 @ 3:35 (Lv 5 Evolutions pop!)
- * - 4:00-5:00  W6: Final Boss Showdown (The Bailiff of Clocks)
+ * Ashwood Citadel — 5-Minute Choreographed Undead Wave Script.
+ * - 0:00-0:45  W1: Graveyard Awakening (Rot Zombies + Explosive Pitch Barrels)
+ * - 0:45-1:30  W2: Vampires & Riders (Undead Knights + Blood Vampires + Stampede @ 1:05)
+ * - 1:30-2:30  W3: Sentinel Phalanx (Tomb Sentinels + Closing Ring @ 1:50 + Elite #1 @ 2:10)
+ * - 2:30-3:15  W4: Plague Harvest (Early Extraction 2:30-3:10 + Plague Abominations + Pincer @ 3:05)
+ * - 3:15-4:00  W5: Citadel Siege + Elite #2 @ 3:35 (Lv 5 Evolutions online!)
+ * - 4:00-5:00  W6: FRANKENSTEIN AWAKES (2-Phase Stitched Titan Boss)
  */
 export const LEVEL1_WAVES: readonly WaveDef[] = [
   {
     index: 0,
-    title: 'Vault Breach',
+    title: 'Graveyard Awakening',
     startSec: 0,
     endSec: 45,
     spawnIntervalSec: 1.35,
@@ -21,7 +21,7 @@ export const LEVEL1_WAVES: readonly WaveDef[] = [
   },
   {
     index: 1,
-    title: 'Enforcer Sweep',
+    title: 'Vampires & Riders',
     startSec: 45,
     endSec: 90,
     spawnIntervalSec: 1.15,
@@ -34,7 +34,7 @@ export const LEVEL1_WAVES: readonly WaveDef[] = [
   },
   {
     index: 2,
-    title: 'Aegis Lockdown',
+    title: 'Sentinel Phalanx',
     startSec: 90,
     endSec: 150,
     spawnIntervalSec: 1.0,
@@ -49,7 +49,7 @@ export const LEVEL1_WAVES: readonly WaveDef[] = [
       {
         atSec: 130,
         enemyId: 'charger',
-        name: 'Vortex Ram',
+        name: 'Dread Charger',
         hpMult: 5.5,
         dmgMult: 1.35,
         guaranteedBlueprint: true,
@@ -59,7 +59,7 @@ export const LEVEL1_WAVES: readonly WaveDef[] = [
   },
   {
     index: 3,
-    title: 'Extraction Scramble',
+    title: 'Plague Harvest',
     startSec: 150,
     endSec: 195,
     spawnIntervalSec: 0.88,
@@ -74,7 +74,7 @@ export const LEVEL1_WAVES: readonly WaveDef[] = [
   },
   {
     index: 4,
-    title: 'Overclock Surge',
+    title: 'Citadel Siege',
     startSec: 195,
     endSec: 240,
     spawnIntervalSec: 0.68,
@@ -90,7 +90,7 @@ export const LEVEL1_WAVES: readonly WaveDef[] = [
       {
         atSec: 215,
         enemyId: 'shielder',
-        name: 'Aegis Warden',
+        name: 'Crypt Warden',
         hpMult: 6.0,
         dmgMult: 1.4,
         guaranteedBlueprint: true,
@@ -99,7 +99,7 @@ export const LEVEL1_WAVES: readonly WaveDef[] = [
   },
   {
     index: 5,
-    title: 'The Bailiff Arrives',
+    title: 'FRANKENSTEIN AWAKES',
     startSec: 240,
     endSec: 300,
     spawnIntervalSec: 4.5,
@@ -113,7 +113,7 @@ export const LEVEL1_WAVES: readonly WaveDef[] = [
 ];
 
 /**
- * 3 Choreographed Geometric Formations with mandatory 0.9s telegraphs (zero instant pop-ins).
+ * 3 Choreographed Undead Formations with mandatory 0.9s telegraphs (zero instant pop-ins).
  */
 export const LEVEL1_FORMATIONS: readonly FormationDef[] = [
   {
@@ -121,7 +121,7 @@ export const LEVEL1_FORMATIONS: readonly FormationDef[] = [
     kind: 'stampede',
     triggerSec: 65,
     warningSec: 0.9,
-    calloutText: 'STAMPEDE!',
+    calloutText: 'UNDEAD STAMPEDE!',
     enemies: [
       { enemyId: 'swarmer', count: 18 },
       { enemyId: 'charger', count: 2 },
@@ -148,7 +148,7 @@ export const LEVEL1_FORMATIONS: readonly FormationDef[] = [
     kind: 'ambush_pincer',
     triggerSec: 185,
     warningSec: 0.9,
-    calloutText: 'PINCER AMBUSH!',
+    calloutText: 'CRYPT PINCER!',
     enemies: [
       { enemyId: 'swarmer', count: 12 },
       { enemyId: 'charger', count: 2 },

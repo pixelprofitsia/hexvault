@@ -142,41 +142,30 @@ export class TelegraphRenderer {
         const available = item.available && item.active;
         const color = available ? COMIC_PALETTE.goldNum : 0x4b4869;
 
-        // Diamond shrine dais
-        g.poly(
-          [
-            item.x,
-            item.y - r,
-            item.x + r,
-            item.y,
-            item.x,
-            item.y + r,
-            item.x - r,
-            item.y,
-          ],
-          true,
-        )
-          .fill({ color: available ? 0x2f1e47 : 0x1a192b, alpha: 0.9 })
+        // Glowing ground rune ring cleanly framed underneath the 2.5D Runic Wishing-Well
+        g.circle(item.x, item.y + 4, r + 4)
+          .fill({ color: available ? 0x112a22 : 0x151c18, alpha: 0.72 })
           .stroke({ width: 3.5, color: COMIC_PALETTE.inkNum });
 
         if (available) {
-          const pulseR = r * (0.85 + 0.12 * Math.sin(this.clock * 5.2));
-          g.circle(item.x, item.y, pulseR).stroke({
-            width: 2.5,
+          const pulseR = r * (0.88 + 0.1 * Math.sin(this.clock * 5.2));
+          g.circle(item.x, item.y + 4, pulseR).stroke({
+            width: 3,
+            color: COMIC_PALETTE.emeraldNum,
+            alpha: 0.85,
+          });
+          g.circle(item.x, item.y + 4, r * 0.64).stroke({
+            width: 2,
             color: COMIC_PALETTE.goldNum,
             alpha: 0.78,
           });
-          g.circle(item.x, item.y, r * 0.42)
-            .fill({ color: COMIC_PALETTE.violetNum, alpha: 0.85 })
-            .stroke({ width: 2.5, color: COMIC_PALETTE.inkNum });
-          g.circle(item.x, item.y, r * 0.18).fill({ color: COMIC_PALETTE.goldNum });
 
           if (item.progress > 0.01) {
             const start = -Math.PI / 2;
             const end = start + Math.min(1, item.progress) * Math.PI * 2;
-            g.moveTo(item.x + Math.cos(start) * (r + 6), item.y + Math.sin(start) * (r + 6))
-              .arc(item.x, item.y, r + 6, start, end)
-              .stroke({ width: 4.5, color, cap: 'round' });
+            g.moveTo(item.x + Math.cos(start) * (r + 8), item.y + 4 + Math.sin(start) * (r + 8))
+              .arc(item.x, item.y + 4, r + 8, start, end)
+              .stroke({ width: 5, color, cap: 'round' });
           }
         }
       } else if (item.kind === 'EXPLOSIVE_PYLON' && item.active && item.armedTimer > 0) {
@@ -292,23 +281,29 @@ export class TelegraphRenderer {
               .stroke({ width: 2.2, color, alpha: strokeAlpha });
           }
         } else {
-          // acid_pool or generic friendly DoT zone
+          // acid_pool or generic friendly DoT zone — razor-crisp glowing emerald/violet ring over dark meadow!
           ground
             .circle(h.x, h.y, h.radius)
-            .fill({ color, alpha: fillAlpha })
-            .stroke({ width: 2.8, color: COMIC_PALETTE.inkNum, alpha: strokeAlpha * 0.7 });
+            .fill({ color, alpha: Math.min(0.24, fillAlpha * 1.25) })
+            .stroke({ width: 4.5, color: COMIC_PALETTE.inkNum, alpha: strokeAlpha * 0.82 });
           ground.circle(h.x, h.y, h.radius - 2).stroke({
-            width: 2.2,
+            width: 3,
             color,
-            alpha: strokeAlpha,
+            alpha: Math.min(0.95, strokeAlpha * 1.15),
+          });
+          ground.circle(h.x, h.y, h.radius * 0.65).stroke({
+            width: 1.5,
+            color: COMIC_PALETTE.paperWhiteNum,
+            alpha: strokeAlpha * 0.45,
           });
           if (halftoneOn) {
-            for (let b = 0; b < 5; b++) {
-              const a = steppedAngle + b * 1.256;
-              const br = h.radius * (0.35 + ((b * 17) % 10) * 0.04);
+            for (let b = 0; b < 6; b++) {
+              const a = steppedAngle + b * 1.047;
+              const br = h.radius * (0.35 + ((b * 17) % 10) * 0.045);
               ground
-                .circle(h.x + Math.cos(a) * br, h.y + Math.sin(a) * br, 4)
-                .fill({ color, alpha: strokeAlpha * 0.55 });
+                .circle(h.x + Math.cos(a) * br, h.y + Math.sin(a) * br, 4.5)
+                .fill({ color, alpha: strokeAlpha * 0.72 })
+                .stroke({ width: 1.2, color: COMIC_PALETTE.inkNum, alpha: strokeAlpha * 0.65 });
             }
           }
         }

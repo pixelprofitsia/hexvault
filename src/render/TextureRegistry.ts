@@ -1,5 +1,6 @@
 import type { EnemyRole } from '@data/schemas';
 import { Rectangle, Texture, type TextureSource } from 'pixi.js';
+import { ATLAS_FRAMES, type MedievalSpriteKey } from './atlasFrames';
 
 export type SpriteKey =
   // Playable classes
@@ -62,13 +63,17 @@ export interface AtlasFrameEntry {
 
 /**
  * Abstract sprite registry decoupling gameplay rendering from art source.
- * M1 populates this via `buildProceduralComicAtlas()`; M2+/M4 swaps to custom PNG/WebP
- * sprite sheets via `registerAtlas()` with zero downstream renderer changes.
+ * Supports both the boot-time procedural comic atlas (particles/XP/fallback) and the
+ * single packed 2x HiDPI Medieval Undead PNG atlas (`./assets/hexvault_atlas.png`).
  */
 export class TextureRegistry {
   private atlasSource: TextureSource | null = null;
   private readonly textures = new Map<SpriteKey, Texture>();
   private readonly flashTextures = new Map<SpriteKey, Texture>();
+
+  private medievalSource: TextureSource | null = null;
+  private readonly medievalTextures = new Map<MedievalSpriteKey, Texture>();
+  private readonly medievalFlashTextures = new Map<MedievalSpriteKey, Texture>();
 
   setAtlasSource(source: TextureSource): void {
     this.atlasSource = source;
@@ -86,14 +91,17 @@ export class TextureRegistry {
   }
 
   /**
-   * Registers a batch of frames from a single packed TextureSource (procedural or bespoke PNG atlas).
+   * Registers a batch of frames from a single packed TextureSource (procedural atlas).
    */
   registerAtlas(
     source: TextureSource,
     entries: Partial<Record<SpriteKey, AtlasFrameEntry>>,
   ): void {
     this.atlasSource = source;
-    for (const [rawKey, entry] of Object.entries(entries) as [SpriteKey, AtlasFrameEntry | undefined][]) {
+    for (const [rawKey, entry] of Object.entries(entries) as [
+      SpriteKey,
+      AtlasFrameEntry | undefined,
+    ][]) {
       if (!entry) continue;
       const defaultAnchor = entry.anchor ?? { x: 0.5, y: 0.5 };
       const tex = new Texture({
@@ -113,6 +121,76 @@ export class TextureRegistry {
         });
         this.flashTextures.set(rawKey, flashTex);
       }
+    }
+  }
+
+  /**
+   * Slices all 30 base 2.5D Medieval Undead sprites + 16 paired `#F8F7FF` hit-flash silhouettes
+   * from the single packed WebGL2 PNG TextureSource (`./assets/hexvault_atlas.png`).
+   */
+  registerMedievalAtlas(source: TextureSource): void {
+    this.medievalSource = source;
+    for (const [key, def] of Object.entries(ATLAS_FRAMES) as [
+      MedievalSpriteKey,
+      (typeof ATLAS_FRAMES)[MedievalSpriteKey],
+    ][]) {
+      const defaultAnchor = { x: def.anchorX, y: def.anchorY };
+      const tex = new Texture({
+        source,
+        frame: new Rectangle(def.x, def.y, def.w, def.h),
+        defaultAnchor,
+        label: `medieval_${key}`,
+      });
+      this.medievalTextures.set(key, tex);
+
+      if (def.flash) {
+        const flashTex = new Texture({
+          source,
+          frame: new Rectangle(def.flash.x, def.flash.y, def.flash.w, def.flash.h),
+          defaultAnchor,
+          label: `medieval_${key}_flash`,
+        });
+        this.medievalFlashTextures.set(key, flashTex);
+      }
+    }
+  }
+
+  hasMedievalAtlas(): boolean {
+    return this.medievalSource !== null && this.medievalTextures.size > 0;
+  }
+
+  getMedievalAtlasSource(): TextureSource | null {
+    return this.medievalSource;
+  }
+
+  getMedievalTexture(key: MedievalSpriteKey): Texture | null {
+    return this.medievalTextures.get(key) ?? null;
+  }
+
+  getMedievalFlashTexture(key: MedievalSpriteKey): Texture | null {
+    return this.medievalFlashTextures.get(key) ?? this.medievalTextures.get(key) ?? null;
+  }
+
+  isMedievalSpriteKey(key: string): key is MedievalSpriteKey {
+    return key in ATLAS_FRAMES;
+  }
+
+  getMedievalEnemyKey(role: EnemyRole, defId?: string): MedievalSpriteKey {
+    if (defId === 'mini_swarmer') return 'enemy_ghoul';
+    switch (role) {
+      case 'boss':
+        return 'boss_frank_idle';
+      case 'charger':
+        return 'enemy_charger';
+      case 'sniper':
+        return 'enemy_vampire';
+      case 'shielder':
+        return 'enemy_sentinel';
+      case 'splitter':
+        return 'enemy_plague';
+      case 'swarmer':
+      default:
+        return 'enemy_zombie';
     }
   }
 
@@ -191,5 +269,16 @@ export class TextureRegistry {
       this.atlasSource.destroy();
       this.atlasSource = null;
     }
+
+    for (const tex of this.medievalTextures.values()) {
+      tex.destroy(false);
+    }
+    for (const tex of this.medievalFlashTextures.values()) {
+      tex.destroy(false);
+    }
+    this.medievalTextures.clear();
+    this.medievalFlashTextures.clear();
+    // Note: medievalSource is managed by PixiJS Assets cache; release reference cleanly without corrupting cache.
+    this.medievalSource = null;
   }
 }
