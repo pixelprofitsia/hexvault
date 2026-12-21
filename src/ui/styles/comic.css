@@ -908,6 +908,98 @@
   font-size: 12px;
 }
 
+/* Live Objective Pill ("What To Do Next") + 5s Fading Control Tip */
+.hv-mobile-hud-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  z-index: 20;
+}
+
+.hv-objective-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 17, 32, 0.92);
+  border: 2.5px solid var(--hv-ink);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 3px 12px;
+  font-family: var(--hv-font-display);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: var(--hv-paper);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hv-objective-pill--mobile {
+  font-size: 10.5px;
+  padding: 1.5px 9px;
+  border-width: 2px;
+  box-shadow: 2px 2px 0 var(--hv-ink);
+}
+
+.hv-objective-pill--slay {
+  border-color: var(--hv-cyan);
+  color: var(--hv-cyan);
+}
+
+.hv-objective-pill--prep {
+  border-color: #6c6891;
+  color: #e4e2f8;
+}
+
+.hv-objective-pill--extract {
+  border-color: var(--hv-emerald);
+  background: rgba(10, 32, 24, 0.95);
+  color: var(--hv-emerald);
+  animation: hv-portal-pulse 1.2s ease-in-out infinite;
+}
+
+.hv-objective-pill--boss {
+  border-color: var(--hv-magenta);
+  background: rgba(40, 12, 26, 0.95);
+  color: var(--hv-gold);
+  box-shadow: 0 0 12px rgba(255, 30, 110, 0.55), 3px 3px 0 var(--hv-ink);
+}
+
+.hv-objective-pill--win {
+  border-color: var(--hv-gold);
+  background: rgba(24, 34, 16, 0.96);
+  color: var(--hv-gold);
+  animation: hv-portal-pulse 1.1s ease-in-out infinite;
+}
+
+.hv-control-tip {
+  position: fixed;
+  left: 50%;
+  bottom: 94px;
+  transform: translateX(-50%) skewX(-5deg);
+  background: rgba(11, 10, 20, 0.86);
+  border: 2.5px solid var(--hv-cyan);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  padding: 5px 14px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--hv-paper);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 22;
+  transition: opacity 120ms linear;
+}
+
+.hv-control-tip--touch {
+  bottom: max(14px, env(safe-area-inset-bottom));
+  font-size: 11px;
+  padding: 4px 11px;
+  max-width: min(480px, 68vw);
+  white-space: normal;
+  text-align: center;
+}
+
 /* ==========================================================================
    FLOATING DYNAMIC JOYSTICK + RIGHT-THUMB DRAG-AIM FAN (deviceType === 'touch')
    ========================================================================== */
@@ -1331,6 +1423,190 @@
   padding: 2px 8px;
   font-family: var(--hv-font-display);
   font-size: 13px;
+}
+
+/* Minimalist Zero-Clutter Level-Up & Evolution Cards (<1s glance!) */
+.hv-draft-container--minimal {
+  width: min(820px, 100%);
+  gap: 16px;
+}
+
+.hv-draft-banner--evo {
+  background: linear-gradient(90deg, #ffe600 0%, #ffb703 100%);
+  box-shadow: 0 0 22px rgba(255, 230, 0, 0.6), 6px 6px 0 var(--hv-ink);
+}
+
+.hv-draft-cards--minimal {
+  gap: 16px;
+}
+
+.hv-min-card {
+  position: relative;
+  background: var(--hv-surface-1);
+  border: 4px solid var(--hv-ink);
+  box-shadow: 6px 6px 0 var(--hv-ink);
+  transform: skewX(-3deg);
+  padding: 20px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--hv-paper);
+  touch-action: manipulation;
+  transition: transform 100ms ease, box-shadow 100ms ease, border-color 100ms ease;
+  animation: hv-card-pop 200ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+
+.hv-min-card:nth-child(2) {
+  animation-delay: 45ms;
+}
+
+.hv-min-card:nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.hv-min-card:hover,
+.hv-min-card--focus {
+  transform: skewX(-3deg) translateY(-6px) scale(1.03);
+  border-color: var(--hv-gold);
+  box-shadow: 0 0 0 3px var(--hv-gold), 9px 11px 0 var(--hv-ink);
+}
+
+.hv-min-card--evo {
+  background: linear-gradient(165deg, #2d1e54 0%, #1b1a2e 70%);
+  border-color: var(--hv-gold);
+  box-shadow: 0 0 22px rgba(255, 230, 0, 0.45), 6px 6px 0 var(--hv-ink);
+}
+
+.hv-min-corner-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border: 2px solid var(--hv-ink);
+  box-shadow: 2px 2px 0 var(--hv-ink);
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--hv-ink);
+}
+
+.hv-min-corner-tag--new {
+  background: var(--hv-cyan);
+}
+
+.hv-min-corner-tag--evo {
+  background: var(--hv-gold);
+}
+
+.hv-min-banish {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--hv-ink);
+  background: rgba(18, 17, 32, 0.85);
+  color: #b8b6da;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.hv-min-banish:hover {
+  background: var(--hv-magenta);
+  color: var(--hv-paper);
+}
+
+.hv-min-icon {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #282648 0%, #121120 78%);
+  border: 3.5px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 6px;
+  transform: skewX(3deg);
+}
+
+.hv-min-icon--evo {
+  border-color: var(--hv-gold);
+  box-shadow: 0 0 16px rgba(255, 230, 0, 0.55), 4px 4px 0 var(--hv-ink);
+}
+
+.hv-min-icon-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(2px 3px 0 #0b0a14);
+}
+
+.hv-min-icon-img--sword {
+  transform: rotate(-32deg) scale(1.18);
+}
+
+.hv-min-dots {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+}
+
+.hv-min-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--hv-ink);
+  background: var(--hv-surface-0);
+}
+
+.hv-min-dot--on {
+  background: var(--hv-cyan);
+}
+
+.hv-min-dot--next {
+  background: var(--hv-emerald);
+  box-shadow: 0 0 6px var(--hv-emerald);
+  transform: scale(1.18);
+}
+
+.hv-min-dot--evo {
+  background: var(--hv-gold);
+  box-shadow: 0 0 6px var(--hv-gold);
+}
+
+.hv-min-title {
+  font-family: var(--hv-font-display);
+  font-size: 21px;
+  line-height: 1.08;
+  color: var(--hv-paper);
+  text-shadow: 2px 2px 0 var(--hv-ink);
+  transform: skewX(3deg);
+}
+
+.hv-min-desc {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #e6e4fa;
+  transform: skewX(3deg);
+  max-width: 220px;
+}
+
+.hv-min-reroll {
+  min-height: 36px;
+  padding: 5px 14px;
 }
 
 /* ==========================================================================
@@ -1840,8 +2116,11 @@
 }
 
 [data-reduced-flash='true'] .hv-wave-pill--portal,
+[data-reduced-flash='true'] .hv-objective-pill--extract,
+[data-reduced-flash='true'] .hv-objective-pill--win,
 [data-reduced-flash='true'] .hv-satchel--pulse,
 [data-reduced-flash='true'] .hv-draft-card,
+[data-reduced-flash='true'] .hv-min-card,
 [data-reduced-flash='true'] .hv-rotate-icon,
 [data-reduced-flash='true'] .hv-doll-knight,
 [data-reduced-flash='true'] .hv-doll-warhorse {
@@ -2087,6 +2366,40 @@
     min-height: 32px;
     padding: 3px 8px;
     font-size: 11px;
+  }
+
+  /* Minimalist 3 Side-by-Side Level-Up Cards with generous breathing room in 390px! */
+  .hv-draft-container--minimal {
+    gap: 10px;
+    max-width: 780px;
+  }
+
+  .hv-min-card {
+    padding: 12px 10px 12px;
+    gap: 6px;
+    border-width: 3px;
+    box-shadow: 4px 4px 0 var(--hv-ink);
+  }
+
+  .hv-min-icon {
+    width: 60px;
+    height: 60px;
+    border-width: 3px;
+    padding: 4px;
+  }
+
+  .hv-min-icon svg {
+    width: 48px;
+    height: 48px;
+  }
+
+  .hv-min-title {
+    font-size: 16px;
+  }
+
+  .hv-min-desc {
+    font-size: 12.5px;
+    line-height: 1.24;
   }
 
   .hv-draft-kb-hint {

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { BuildTag } from '@data/schemas';
 import type { DraftOption } from '@sim/types';
 import type { UiBridge, UiSnapshot } from '@ui/UiBridge';
 
@@ -8,80 +7,116 @@ interface LevelUpModalProps {
   bridge: UiBridge;
 }
 
-const BADGE_STYLE: Record<DraftOption['badge'], { bg: string; color: string }> = {
-  EVOLUTION: { bg: '#FFE600', color: '#0B0A14' },
-  NEW: { bg: '#00F0FF', color: '#0B0A14' },
-  UPGRADE: { bg: '#00F5A0', color: '#0B0A14' },
-  PASSIVE: { bg: '#A855F7', color: '#F8F7FF' },
-  BONUS: { bg: '#FF7A00', color: '#0B0A14' },
-};
-
-const TAG_LABELS: Record<BuildTag, string> = {
-  kinetic: 'KINETIC',
-  spark: 'SPARK',
-  void: 'VOID',
-  pyro: 'PYRO',
-};
-
-function DraftEmblem({ option }: { option: DraftOption }) {
+/**
+ * Distinct, high-contrast 68–76px comic icon for instant <1s recognition.
+ * Uses real Nano Banana Sword/Shield PNGs where applicable + bold bespoke SVGs.
+ */
+function DraftIcon({ option }: { option: DraftOption }) {
+  const id = option.targetId;
   const accent = option.accentColor || '#00F0FF';
   const isEvo = option.badge === 'EVOLUTION';
 
-  return (
-    <div className="hv-draft-emblem hv-halftone-accent">
-      <svg
-        width="120"
-        height="76"
-        viewBox="0 0 120 76"
-        aria-hidden="true"
-        style={{ position: 'relative', zIndex: 1 }}
-      >
-        <polygon
-          points="60,4 70,22 92,14 82,34 106,38 82,46 92,64 70,56 60,72 50,56 28,64 38,46 14,38 38,34 28,14 50,22"
-          fill={isEvo ? '#FFE600' : accent}
-          fillOpacity={isEvo ? 0.32 : 0.2}
-          stroke="#0B0A14"
-          strokeWidth="2"
+  if (id === 'arc_cleaver') {
+    return (
+      <div className={`hv-min-icon ${isEvo ? 'hv-min-icon--evo' : ''}`}>
+        <img
+          src="./assets/preview_sword.png"
+          alt=""
+          className="hv-min-icon-img hv-min-icon-img--sword"
+          draggable={false}
         />
-        {option.kind === 'evolution' ? (
-          <g stroke="#0B0A14" strokeWidth="3" strokeLinejoin="round">
-            <polygon points="60,10 86,38 60,66 34,38" fill={accent} />
-            <polygon points="60,20 74,38 60,56 46,38" fill="#FFE600" />
+      </div>
+    );
+  }
+
+  if (id.includes('aegis') || id.includes('shield')) {
+    return (
+      <div className={`hv-min-icon ${isEvo ? 'hv-min-icon--evo' : ''}`}>
+        <img
+          src="./assets/preview_shield.png"
+          alt=""
+          className="hv-min-icon-img"
+          draggable={false}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className={`hv-min-icon ${isEvo ? 'hv-min-icon--evo' : ''}`}>
+      <svg width="70" height="70" viewBox="0 0 76 76" aria-hidden="true">
+        {id === 'saw_orbitals' ? (
+          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
+            <path
+              d="M38 6 L45 17 L59 13 L56 27 L70 34 L58 43 L64 57 L50 56 L44 70 L35 59 L21 65 L23 51 L9 46 L19 36 L12 23 L26 23 L31 9 Z"
+              fill={accent}
+            />
+            <circle cx="38" cy="38" r="14" fill="#F8F7FF" />
+            <circle cx="38" cy="38" r="6" fill="#1B1A2E" />
           </g>
-        ) : option.targetId.includes('cleaver') ? (
-          <path
-            d="M28 56 Q60 12 94 24 Q74 44 40 62 Z"
-            fill={accent}
+        ) : id === 'arc_chain_coil' ? (
+          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
+            <polygon points="44,6 16,40 35,40 28,70 60,33 41,33" fill="#00F0FF" />
+            <polygon points="42,14 25,36 39,36 34,58 52,36 39,36" fill="#FFE600" stroke="none" />
+          </g>
+        ) : id === 'acid_ink_pool' ? (
+          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
+            <path
+              d="M30 12 L46 12 L44 26 L60 54 Q63 62 54 64 L22 64 Q13 62 16 54 L32 26 Z"
+              fill="#A855F7"
+            />
+            <path d="M21 52 Q38 44 55 52 L57 59 Q38 63 19 59 Z" fill="#00F5A0" stroke="none" />
+            <circle cx="33" cy="40" r="4.5" fill="#00F5A0" />
+            <circle cx="46" cy="34" r="3.5" fill="#00F5A0" />
+          </g>
+        ) : id === 'ricochet_repeater' ? (
+          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="12,56 36,20 48,46 66,16" fill="none" stroke="#00F0FF" strokeWidth="7" />
+            <polyline points="12,56 36,20 48,46 66,16" fill="none" stroke="#F8F7FF" strokeWidth="2.5" />
+            <polygon points="68,12 56,14 66,26" fill="#FFE600" />
+          </g>
+        ) : id === 'haste' ? (
+          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
+            <path
+              d="M12 46 Q26 16 64 14 Q52 30 62 34 Q46 44 54 50 Q32 54 12 46 Z"
+              fill="#FFE600"
+            />
+            <polyline points="18,60 36,60 52,52" fill="none" stroke="#00F0FF" strokeWidth="5" />
+          </g>
+        ) : id === 'area' ? (
+          <g stroke="#0B0A14" strokeWidth="3">
+            <circle cx="38" cy="38" r="29" fill="none" stroke="#A855F7" strokeWidth="6" strokeDasharray="10 6" />
+            <circle cx="38" cy="38" r="18" fill="#A855F7" fillOpacity="0.45" stroke="#FFE600" strokeWidth="3.5" />
+            <circle cx="38" cy="38" r="7" fill="#F8F7FF" />
+          </g>
+        ) : id === 'multishot' ? (
+          <g stroke="#0B0A14" strokeWidth="3" strokeLinejoin="round">
+            <polygon points="38,8 46,24 41,24 41,64 35,64 35,24 30,24" fill="#FFE600" />
+            <polygon points="16,18 27,28 22,30 30,62 24,63 16,32 12,33" fill="#00F0FF" />
+            <polygon points="60,18 64,33 60,32 52,63 46,62 54,30 49,28" fill="#00F0FF" />
+          </g>
+        ) : id === 'crit_edge' ? (
+          <polygon
+            points="38,6 46,25 67,18 54,36 70,49 49,51 44,70 33,53 12,58 23,40 10,24 30,26"
+            fill="#FF4D3D"
             stroke="#0B0A14"
             strokeWidth="3.5"
+            strokeLinejoin="round"
           />
-        ) : option.targetId.includes('ricochet') ? (
-          <g stroke="#0B0A14" strokeWidth="3" fill={accent}>
-            <polyline points="24,52 54,22 72,46 96,18" fill="none" stroke={accent} strokeWidth="5" />
-            <circle cx="96" cy="18" r="7" />
-          </g>
-        ) : option.targetId.includes('saw') ? (
-          <g stroke="#0B0A14" strokeWidth="3">
-            <circle cx="60" cy="38" r="21" fill={accent} />
-            <circle cx="60" cy="38" r="8" fill="#1B1A2E" />
-          </g>
-        ) : option.targetId.includes('chain') ? (
-          <polygon
-            points="64,10 38,40 58,40 52,66 84,34 62,34"
-            fill={accent}
-            stroke="#0B0A14"
-            strokeWidth="3"
-          />
-        ) : option.targetId.includes('acid') ? (
-          <g stroke="#0B0A14" strokeWidth="3">
-            <ellipse cx="60" cy="46" rx="28" ry="14" fill={accent} />
-            <circle cx="48" cy="28" r="6" fill={accent} />
-            <circle cx="72" cy="24" r="8" fill={accent} />
+        ) : id === 'active_cdr' ? (
+          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
+            <rect x="18" y="10" width="40" height="8" rx="3" fill="#FFE600" />
+            <rect x="18" y="58" width="40" height="8" rx="3" fill="#FFE600" />
+            <polygon points="22,18 54,18 40,38 54,58 22,58 36,38" fill="#00F5A0" />
           </g>
         ) : (
-          <g stroke="#0B0A14" strokeWidth="3">
-            <polygon points="60,12 84,26 84,52 60,66 36,52 36,26" fill={accent} />
-            <circle cx="60" cy="39" r="9" fill="#F8F7FF" />
+          /* Bonus Heal + Shards */
+          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
+            <path
+              d="M38 62 C18 49 12 36 12 25 C12 16 19 11 27 11 C33 11 36 15 38 19 C40 15 43 11 49 11 C57 11 64 16 64 25 C64 36 58 49 38 62 Z"
+              fill="#00F5A0"
+            />
+            <polygon points="38,26 47,38 38,50 29,38" fill="#FFE600" />
           </g>
         )}
       </svg>
@@ -152,7 +187,6 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
   }, [bridge]);
 
   const hasEvolution = draftOptions.some((o) => o.badge === 'EVOLUTION');
-  const activeTags: BuildTag[] = ['kinetic', 'spark', 'void'];
   const isTouch = deviceType === 'touch';
 
   return (
@@ -161,48 +195,35 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
       data-ui-interactive="true"
       role="dialog"
       aria-modal="true"
-      aria-label="Level Up Draft"
+      aria-label={hasEvolution ? 'Evolution Choice' : 'Level Up Choice'}
     >
-      <div className="hv-draft-container">
-        <div className="hv-draft-header">
-          <div className="hv-draft-banner">
-            <span className="hv-unskew" style={{ display: 'inline-block' }}>
-              ISSUE #{String(player.level).padStart(2, '0')} •{' '}
-              {hasEvolution ? 'EVOLUTION!' : 'POWER DRAFT'}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-            {activeTags.map((tag) => {
-              const count = player.activeTagCounts[tag] ?? 0;
-              const unlocked = count >= 2;
-              return (
-                <span
-                  key={tag}
-                  className={`hv-tag hv-tag--${tag}`}
-                  style={{
-                    opacity: count > 0 ? 1 : 0.45,
-                    boxShadow: unlocked
-                      ? '0 0 10px rgba(255,230,0,0.7), 2px 2px 0 #0B0A14'
-                      : '2px 2px 0 #0B0A14',
-                  }}
-                >
-                  {TAG_LABELS[tag]} {count}/2 {unlocked ? '★' : ''}
-                </span>
-              );
-            })}
-          </div>
+      <div className="hv-draft-container hv-draft-container--minimal">
+        {/* ONE clean punchy comic title */}
+        <div className={`hv-draft-banner ${hasEvolution ? 'hv-draft-banner--evo' : ''}`}>
+          <span className="hv-unskew" style={{ display: 'inline-block' }}>
+            {hasEvolution ? '⚡ EVOLUTION!' : 'LEVEL UP!'}
+          </span>
         </div>
 
-        <div className="hv-draft-cards">
+        {/* 3 ultra-scannable cards: BIG ICON + BOLD TITLE + ONE SHORT LINE */}
+        <div className="hv-draft-cards hv-draft-cards--minimal">
           {draftOptions.map((option, idx) => {
-            const badgeStyle = BADGE_STYLE[option.badge];
             const isEvo = option.badge === 'EVOLUTION';
+            const isNew = option.badge === 'NEW';
             const canBanish =
               player.banishesRemaining > 0 &&
               option.kind !== 'heal_shards' &&
               option.kind !== 'evolution';
             const isFocused = idx === focusedIndex && !isTouch;
+            const totalDots =
+              option.kind === 'evolution'
+                ? 5
+                : option.kind === 'new_weapon' || option.kind === 'upgrade_weapon'
+                  ? 4
+                  : option.kind === 'new_passive' || option.kind === 'upgrade_passive'
+                    ? 5
+                    : 0;
+            const filledDots = option.nextLevel ?? 0;
 
             const pickOption = () =>
               bridge.dispatch({ type: 'pick_draft', optionId: option.id });
@@ -211,14 +232,11 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
               <div
                 key={option.id}
                 role="group"
-                aria-label={option.title}
+                aria-label={`${option.title}: ${option.description}`}
                 tabIndex={0}
-                className={`hv-draft-card ${isEvo ? 'hv-draft-card--evo' : ''}`}
-                style={
-                  isFocused
-                    ? { borderColor: '#FFE600', boxShadow: '0 0 0 3px #FFE600, 8px 8px 0 #0B0A14' }
-                    : undefined
-                }
+                className={`hv-min-card ${isEvo ? 'hv-min-card--evo' : ''} ${
+                  isFocused ? 'hv-min-card--focus' : ''
+                }`}
                 onMouseEnter={() => setFocusedIndex(idx)}
                 onClick={pickOption}
                 onKeyDown={(e) => {
@@ -228,87 +246,80 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
                   }
                 }}
               >
-                <div className="hv-draft-ribbon">
+                {/* Tiny corner badge ONLY for NEW or EVO */}
+                {(isEvo || isNew) && (
                   <span
-                    className="hv-draft-badge"
-                    style={{ background: badgeStyle.bg, color: badgeStyle.color }}
+                    className={`hv-min-corner-tag ${
+                      isEvo ? 'hv-min-corner-tag--evo' : 'hv-min-corner-tag--new'
+                    }`}
                   >
-                    {option.badge}
+                    {isEvo ? 'EVO' : 'NEW'}
                   </span>
-                  {option.nextLevel !== undefined && (
-                    <span className="hv-display" style={{ fontSize: 12, color: '#FFE600' }}>
-                      {option.currentLevel
-                        ? `LV ${option.currentLevel}→${option.nextLevel}`
-                        : `LV ${option.nextLevel}`}
-                    </span>
-                  )}
-                </div>
+                )}
 
-                <DraftEmblem option={option} />
-
-                <div>
-                  <div className="hv-draft-title">{option.title}</div>
-                  <div className="hv-draft-subtitle">{option.subtitle}</div>
-                </div>
-
-                <div className="hv-draft-desc">{option.description}</div>
-
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  {option.tags.map((t) => (
-                    <span key={t} className={`hv-tag hv-tag--${t}`}>
-                      {TAG_LABELS[t]}
-                    </span>
-                  ))}
-                </div>
-
-                <div className="hv-draft-footer">
+                {/* Subtle top-right Banish icon button ONLY when banishes remain */}
+                {canBanish && (
                   <button
                     type="button"
-                    className="hv-key-badge"
-                    style={{ cursor: 'pointer' }}
+                    className="hv-min-banish"
+                    title={`Banish (${player.banishesRemaining} left)`}
+                    aria-label={`Banish ${option.title}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      pickOption();
+                      bridge.dispatch({ type: 'banish_draft', optionId: option.id });
                     }}
                   >
-                    {isTouch ? 'TAP TO PICK' : `[${idx + 1}] PICK`}
+                    ✕
                   </button>
-                  {canBanish && (
-                    <button
-                      type="button"
-                      className="hv-btn hv-btn--sm hv-btn--magenta"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        bridge.dispatch({ type: 'banish_draft', optionId: option.id });
-                      }}
-                    >
-                      <span>BANISH ({player.banishesRemaining})</span>
-                    </button>
-                  )}
-                </div>
+                )}
+
+                {/* 1. BIG CRISP ICON */}
+                <DraftIcon option={option} />
+
+                {/* Subtle level dots (● ● ○ ○) */}
+                {totalDots > 0 && (
+                  <div className="hv-min-dots" aria-hidden="true">
+                    {Array.from({ length: totalDots }).map((_, dIdx) => {
+                      const rank = dIdx + 1;
+                      const isGained = rank === filledDots;
+                      const isFilled = rank <= filledDots;
+                      return (
+                        <span
+                          key={rank}
+                          className={`hv-min-dot ${
+                            isEvo && isFilled
+                              ? 'hv-min-dot--evo'
+                              : isGained
+                                ? 'hv-min-dot--next'
+                                : isFilled
+                                  ? 'hv-min-dot--on'
+                                  : ''
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* 2. BOLD TITLE */}
+                <div className="hv-min-title">{option.title}</div>
+
+                {/* 3. ONE SHORT PLAIN DESCRIPTION */}
+                <div className="hv-min-desc">{option.description}</div>
               </div>
             );
           })}
         </div>
 
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="hv-btn hv-btn--cyan"
-            style={{ minHeight: 38 }}
-            disabled={player.rerollsRemaining <= 0}
-            onClick={() => bridge.dispatch({ type: 'reroll_draft' })}
-          >
-            <span>
-              REROLL{!isTouch ? ' [R]' : ''} • {player.rerollsRemaining} LEFT
-            </span>
-          </button>
-          {!isTouch && (
-            <span className="hv-draft-kb-hint" style={{ fontSize: 13, color: '#C8C6E8', fontWeight: 700 }}>
-              Press <strong>1 / 2 / 3</strong> or click a card to equip immediately
-            </span>
-          )}
-        </div>
+        {/* Single clean compact Reroll button */}
+        <button
+          type="button"
+          className="hv-btn hv-btn--sm hv-btn--cyan hv-min-reroll"
+          disabled={player.rerollsRemaining <= 0}
+          onClick={() => bridge.dispatch({ type: 'reroll_draft' })}
+        >
+          <span>↻ Reroll ({player.rerollsRemaining})</span>
+        </button>
       </div>
     </div>
   );

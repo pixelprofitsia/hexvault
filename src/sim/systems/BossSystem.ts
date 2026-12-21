@@ -151,7 +151,7 @@ export class BossSystem {
       type: 'callout',
       x: sx,
       y: sy - 58,
-      text: 'THE BAILIFF OF CLOCKS!',
+      text: `${def.name.toUpperCase()}!`,
       color: '#FF1E6E',
       scale: 1.5,
     });
@@ -568,7 +568,7 @@ export class BossSystem {
   private executeCurrentPattern(ctx: CombatContext, e: EnemyState): void {
     const boss = ctx.boss;
     const pat = this.getPattern(boss.patternId);
-    const recoverMult = boss.phase === 2 ? 0.8 : 1.0;
+    const recoverMult = boss.phase === 2 ? 0.85 : 1.0;
 
     if (pat.id === 'colossus_cleave') {
       const range = pat.params.range ?? 265;
@@ -632,7 +632,7 @@ export class BossSystem {
 
       // Fire orbiting enemy sparks (counterable with Offhand Projectile Erase!)
       const sparkCount = Math.round(pat.params.sparkCount ?? 6);
-      const sparkSpeed = pat.params.sparkSpeed ?? 230;
+      const sparkSpeed = pat.params.sparkSpeed ?? 165;
       for (let s = 0; s < sparkCount; s++) {
         const orb = ctx.pools.projectiles.acquire();
         if (!orb) break;
@@ -648,7 +648,7 @@ export class BossSystem {
         orb.vy = Math.sin(a) * sparkSpeed;
         orb.angle = a;
         orb.radius = 10;
-        orb.damage = 16;
+        orb.damage = 12;
         orb.life = 2.6;
         orb.maxLife = 2.6;
         orb.color = '#FF1E6E';
@@ -663,7 +663,7 @@ export class BossSystem {
   private tickExecutingPattern(ctx: CombatContext, e: EnemyState, dt: number): void {
     const boss = ctx.boss;
     const pat = this.getPattern(boss.patternId);
-    const recoverMult = boss.phase === 2 ? 0.8 : 1.0;
+    const recoverMult = boss.phase === 2 ? 0.85 : 1.0;
 
     if (pat.id === 'triple_bull_rush') {
       e.x += e.vx * dt;
@@ -754,7 +754,7 @@ export class BossSystem {
     ring.radius = 48;
     ring.innerRadius = 22;
     ring.maxRadius = pat.params.maxRadius ?? 520;
-    ring.expandSpeed = pat.params.expandSpeed ?? 220;
+    ring.expandSpeed = pat.params.expandSpeed ?? 150;
     ring.width = pat.params.bandThickness ?? 26;
     ring.damagePerSec = pat.damage;
     ring.slowPct = 0;

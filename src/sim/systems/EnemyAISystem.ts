@@ -222,12 +222,12 @@ export class EnemyAISystem {
   ): void {
     const def = getEnemyDef(e.defId);
     const triggerDist = def.params.triggerDist ?? 320;
-    const windupSec = def.params.windupSec ?? 0.75;
-    const chargeSpeed = def.params.chargeSpeed ?? 440;
-    const chargeDist = def.params.chargeDist ?? 400;
-    const wallStunSec = def.params.wallStunSec ?? 1.5;
-    const recoverSec = def.params.recoverSec ?? 0.8;
-    const cooldownSec = def.params.cooldownSec ?? 3.4;
+    const windupSec = def.params.windupSec ?? 1.15;
+    const chargeSpeed = def.params.chargeSpeed ?? 280;
+    const chargeDist = def.params.chargeDist ?? 360;
+    const wallStunSec = def.params.wallStunSec ?? 1.7;
+    const recoverSec = def.params.recoverSec ?? 1.0;
+    const cooldownSec = def.params.cooldownSec ?? 4.0;
 
     if (e.state === 'windup') {
       e.vx = 0;
@@ -344,14 +344,14 @@ export class EnemyAISystem {
     const def = getEnemyDef(e.defId);
     const minRange = def.params.minRange ?? 340;
     const maxRange = def.params.maxRange ?? 460;
-    const windupSec = def.params.windupSec ?? 0.85;
-    const orbSpeed = def.params.orbSpeed ?? 310;
-    const orbDmg = def.params.orbDamage ?? 14;
+    const windupSec = def.params.windupSec ?? 1.15;
+    const orbSpeed = def.params.orbSpeed ?? 195;
+    const orbDmg = def.params.orbDamage ?? 11;
     const orbRadius = def.params.orbRadius ?? 9;
-    const zoneRadius = def.params.zoneRadius ?? 96;
-    const zoneDur = def.params.zoneDurationSec ?? 3.5;
-    const zoneDps = def.params.zoneDps ?? 14;
-    const cooldownSec = def.params.cooldownSec ?? 3.2;
+    const zoneRadius = def.params.zoneRadius ?? 92;
+    const zoneDur = def.params.zoneDurationSec ?? 3.2;
+    const zoneDps = def.params.zoneDps ?? 10;
+    const cooldownSec = def.params.cooldownSec ?? 3.8;
 
     const dx = targetX - e.x;
     const dy = targetY - e.y;

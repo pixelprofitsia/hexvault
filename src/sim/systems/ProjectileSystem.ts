@@ -1,3 +1,4 @@
+import { getEnemyDef } from '@data/index';
 import type { LevelMapDef } from '@data/schemas';
 import type { EventBus, LootDropKind } from '@engine/EventBus';
 import type { SeededRng } from '@engine/Rng';
@@ -239,9 +240,12 @@ export function applyDamageToEnemy(
   // 8. Death or Volatile Splitter fuse transition
   if (enemy.hp <= 0) {
     if (enemy.role === 'splitter') {
+      const def = getEnemyDef(enemy.defId);
+      const fuseSec = def.params.fuseSec ?? 1.15;
+      const explodeRadius = def.params.explodeRadius ?? 125;
       enemy.hp = 1;
       enemy.state = 'fuse';
-      enemy.stateTimer = 0.75;
+      enemy.stateTimer = fuseSec;
       enemy.vx = 0;
       enemy.vy = 0;
       const tele = ctx.pools.telegraphs.acquire();
@@ -250,9 +254,9 @@ export function applyDamageToEnemy(
         tele.x = enemy.x;
         tele.y = enemy.y;
         tele.angle = 0;
-        tele.radius = 130;
+        tele.radius = explodeRadius;
         tele.elapsed = 0;
-        tele.duration = 0.75;
+        tele.duration = fuseSec;
         tele.color = '#FFE600';
         tele.ownerId = enemy.id;
         tele.label = 'VOLATILE';
@@ -335,8 +339,8 @@ export function applyDamageToPlayer(
   }
   const finalDmg = Math.max(1, Math.round(dmg));
 
-  // Radial pushback pulse on hurt prevents multi-mob pin/melt
-  const nearby = ctx.spatialHash.queryRadius(player.x, player.y, 145, ctx.queryBuf);
+  // Radial pushback pulse (160u) on hurt prevents multi-mob pin/chain-deletion
+  const nearby = ctx.spatialHash.queryRadius(player.x, player.y, 160, ctx.queryBuf);
   const enemies = ctx.pools.enemies.items;
   for (let i = 0; i < nearby; i++) {
     const e = enemies[ctx.queryBuf[i]!]!;
@@ -344,8 +348,8 @@ export function applyDamageToPlayer(
     const dx = e.x - player.x;
     const dy = e.y - player.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 145 && dist > 0.01) {
-      const push = 320 * e.knockbackMult;
+    if (dist < 160 && dist > 0.01) {
+      const push = 360 * e.knockbackMult;
       e.kbVx += (dx / dist) * push;
       e.kbVy += (dy / dist) * push;
     }
@@ -353,7 +357,7 @@ export function applyDamageToPlayer(
 
   if (player.shieldPips > 0) {
     player.shieldPips -= 1;
-    player.invulnTimer = 0.55;
+    player.invulnTimer = 0.75;
     player.hitFlashTimer = 0.1;
     ctx.events.emit({
       type: 'player_hurt',
@@ -368,7 +372,7 @@ export function applyDamageToPlayer(
   }
 
   player.hp = Math.max(0, player.hp - finalDmg);
-  player.invulnTimer = 0.65;
+  player.invulnTimer = 1.0;
   player.hitFlashTimer = 0.14;
 
   ctx.events.emit({
@@ -788,7 +792,7 @@ export function updateHazards(ctx: CombatContext, dt: number): void {
 
     // Hostile hazards
     if (h.kind === 'shockwave_ring') {
-      const expand = h.expandSpeed ?? 230;
+      const expand = h.expandSpeed ?? 150;
       h.radius += expand * dt;
       const band = (h.width ?? 26) * 0.5;
       h.innerRadius = Math.max(0, h.radius - band * 2);
@@ -810,7 +814,7 @@ export function updateHazards(ctx: CombatContext, dt: number): void {
         }
       }
     } else if (h.kind === 'cross_beam') {
-      h.angle = (h.angle ?? 0) + (h.angularSpeed ?? 0.72) * dt;
+      h.angle = (h.angle ?? 0) + (h.angularSpeed ?? 0.5) * dt;
       // Keep anchored to boss if boss is active
       if (ctx.boss.active) {
         h.x = ctx.boss.x;

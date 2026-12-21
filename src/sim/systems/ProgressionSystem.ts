@@ -19,13 +19,16 @@ const BASE_CRIT_CHANCE = 0.08;
 const BASE_CRIT_DAMAGE = 1.75;
 
 /**
- * Calibrated XP curve for a punchy 4.5-5.0 min M1 run (~12-16 level-ups):
- * - Lv 1->2: 45 XP (~5 swarmers — immediate first draft hook at ~8-10s)
- * - Hits Lv 8-10 around 2:15-2:30 for first Lv 5 Evolution right at Early Extraction.
+ * Brisk, welcoming XP curve calibrated to Rot Zombie xpValue = 10:
+ * - Lv 1->2: 30 XP (3 zombies — first exciting upgrade within ~10-12s!)
+ * - Lv 2->3: 55 XP (~5-6 zombies — second upgrade quickly follows)
+ * - Smooth escalation through Lv 8-10 around 2:15-2:30 for Lv 5 Evolutions.
  */
 export function xpRequiredForLevel(level: number): number {
   const lv = Math.max(1, Math.floor(level));
-  return Math.round(45 + (lv - 1) * 32 + Math.pow(lv - 1, 1.55) * 14);
+  if (lv === 1) return 30;
+  if (lv === 2) return 55;
+  return Math.round(55 + (lv - 2) * 30 + Math.pow(lv - 2, 1.5) * 14);
 }
 
 /**
@@ -190,7 +193,7 @@ function buildEvolutionCards(
     targetId: weaponDef.id,
     evolutionId: evo.id,
     title: evo.name,
-    subtitle: `${weaponDef.name} • Branch ${evo.branch}`,
+    subtitle: 'EVOLUTION',
     badge: 'EVOLUTION',
     description: evo.summary,
     accentColor: evo.accentColor,
@@ -260,7 +263,7 @@ export function generateDraftOptions(
       kind: 'upgrade_weapon',
       targetId: wDef.id,
       title: wDef.name,
-      subtitle: nextLv === 4 ? 'LV 4 • EVO NEXT!' : `LV ${wSlot.level} → LV ${nextLv}`,
+      subtitle: '',
       badge: 'UPGRADE',
       description: lvDef.desc,
       accentColor: wDef.accentColor,
@@ -285,7 +288,7 @@ export function generateDraftOptions(
         kind: 'new_weapon',
         targetId: wDef.id,
         title: wDef.name,
-        subtitle: sharesTag ? 'NEW WEAPON • TAG MATCH' : 'NEW AUTO-WEAPON',
+        subtitle: 'NEW WEAPON',
         badge: 'NEW',
         description: wDef.description,
         accentColor: wDef.accentColor,
@@ -306,7 +309,7 @@ export function generateDraftOptions(
       kind: 'upgrade_passive',
       targetId: pDef.id,
       title: pDef.name,
-      subtitle: `RANK ${pSlot.level} → ${pSlot.level + 1}`,
+      subtitle: '',
       badge: 'PASSIVE',
       description: pDef.description,
       accentColor: pDef.accentColor,
@@ -326,7 +329,7 @@ export function generateDraftOptions(
         kind: 'new_passive',
         targetId: pDef.id,
         title: pDef.name,
-        subtitle: 'NEW PASSIVE',
+        subtitle: 'PASSIVE',
         badge: 'PASSIVE',
         description: pDef.description,
         accentColor: pDef.accentColor,
@@ -355,10 +358,10 @@ export function generateDraftOptions(
       id: 'bonus_medkit_shards',
       kind: 'heal_shards',
       targetId: 'heal_shards',
-      title: 'Vault Med-Cache',
-      subtitle: 'EMERGENCY SUPPLY',
+      title: 'Med-Cache',
+      subtitle: '',
       badge: 'BONUS',
-      description: 'Restore +35 HP and pocket +25 Unbanked Alloy Shards.',
+      description: '+35 HP • +25 Shards',
       accentColor: '#00F5A0',
       tags: [],
     },
@@ -366,10 +369,10 @@ export function generateDraftOptions(
       id: 'bonus_overclock_shards',
       kind: 'heal_shards',
       targetId: 'reset_cds_shards',
-      title: 'Overclock Capacitor',
-      subtitle: 'INSTANT CHARGE',
+      title: 'Full Charge',
+      subtitle: '',
       badge: 'BONUS',
-      description: 'Reset all Active Spell & Dash cooldowns and pocket +25 Shards.',
+      description: 'Reset Skill Cooldowns • +25 Shards',
       accentColor: '#00F0FF',
       tags: ['spark'],
     },
@@ -377,10 +380,10 @@ export function generateDraftOptions(
       id: 'bonus_gold_stash',
       kind: 'heal_shards',
       targetId: 'big_shards',
-      title: 'Smuggler Stash',
-      subtitle: 'PURE VAULT LOOT',
+      title: 'Gold Stash',
+      subtitle: '',
       badge: 'BONUS',
-      description: 'Pocket +45 Unbanked Alloy Shards and restore +15 HP.',
+      description: '+45 Shards • +15 HP',
       accentColor: '#FFE600',
       tags: [],
     },

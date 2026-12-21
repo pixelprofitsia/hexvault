@@ -222,6 +222,9 @@ export function detonateExplosivePylon(ctx: CombatContext, inter: InteractableSt
     enemiesHit,
   });
 
+  // Smashing an Explosive Pitch Barrel always drops a +30 HP health orb to reward active play!
+  ctx.spawnLootDrop(inter.x, inter.y, 'health_orb', 30);
+
   if (enemiesHit >= 3) {
     ctx.events.emit({
       type: 'callout',

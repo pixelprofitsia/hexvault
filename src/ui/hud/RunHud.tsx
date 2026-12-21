@@ -46,6 +46,34 @@ function getSpellCooldownRatio(spell: ActiveSpellSlotState): number {
   return Math.max(0, Math.min(1, spell.cooldownRemaining / spell.cooldownMax));
 }
 
+const EARLY_PORTAL_SEC = 150;
+const BOSS_SPAWN_SEC = 240;
+
+type ObjectiveTone = 'slay' | 'prep' | 'extract' | 'boss' | 'win';
+
+function computeLiveObjective(snapshot: UiSnapshot): { text: string; tone: ObjectiveTone } {
+  const { bossDefeated, boss, extractionOpen, elapsedSec, player } = snapshot;
+
+  if (bossDefeated) {
+    return { text: '👑 ENTER CENTER PORTAL TO WIN!', tone: 'win' };
+  }
+  if (boss.active) {
+    return { text: '💀 DEFEAT FRANKENSTEIN!', tone: 'boss' };
+  }
+  if (extractionOpen) {
+    return { text: '🟢 EXTRACT AT CENTER • OR STAY FOR BOSS', tone: 'extract' };
+  }
+  if (elapsedSec < 20 && player.level <= 1) {
+    return { text: '⚔ SLAY ZOMBIES & GRAB XP', tone: 'slay' };
+  }
+  if (elapsedSec < EARLY_PORTAL_SEC) {
+    const rem = Math.max(1, Math.ceil(EARLY_PORTAL_SEC - elapsedSec));
+    return { text: `✦ LEVEL UP • PORTAL IN ${formatTime(rem)}`, tone: 'prep' };
+  }
+  const bossRem = Math.max(1, Math.ceil(BOSS_SPAWN_SEC - elapsedSec));
+  return { text: `⚔ SURVIVE • FRANKENSTEIN IN ${formatTime(bossRem)}`, tone: 'prep' };
+}
+
 function getShortSpellLabel(
   spell: ActiveSpellSlotState,
   fallback: string,
@@ -472,12 +500,17 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
   ];
 
   const autoCastOn = save.settings.autoCastActives;
+  const objective = computeLiveObjective(snapshot);
+  const showControlTip = phase === 'running' && elapsedSec < 6;
+  const controlTipOpacity =
+    elapsedSec <= 4.5 ? 1 : Math.max(0, Math.min(1, (6 - elapsedSec) / 1.5));
 
   return (
     <div className="hv-hud" aria-label="Combat HUD">
       {isTouch ? (
-        /* ULTRA-SLIM MOBILE LANDSCAPE TOP STRIP (<= 42px tall) */
-        <div className="hv-mobile-hud-top">
+        /* ULTRA-SLIM MOBILE LANDSCAPE TOP STRIP (<= 42px tall) + LIVE OBJECTIVE */
+        <div className="hv-mobile-hud-stack">
+          <div className="hv-mobile-hud-top">
           <div className="hv-m-vitals">
             <div className="hv-m-hp-box">
               <div className="hv-unskew">
@@ -600,15 +633,20 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
             >
               <span>AUTO</span>
             </button>
-            <button
-              type="button"
-              className="hv-btn hv-btn--sm hv-m-top-btn hv-interactive"
-              data-ui-interactive="true"
-              onClick={() => bridge.dispatch({ type: 'toggle_pause' })}
-              aria-label="Pause Game"
-            >
-              <span>❚❚</span>
-            </button>
+              <button
+                type="button"
+                className="hv-btn hv-btn--sm hv-m-top-btn hv-interactive"
+                data-ui-interactive="true"
+                onClick={() => bridge.dispatch({ type: 'toggle_pause' })}
+                aria-label="Pause Game"
+              >
+                <span>❚❚</span>
+              </button>
+            </div>
+          </div>
+
+          <div className={`hv-objective-pill hv-objective-pill--mobile hv-objective-pill--${objective.tone}`}>
+            <span className="hv-unskew hv-tabular">{objective.text}</span>
           </div>
         </div>
       ) : (
@@ -780,6 +818,10 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
                 </span>
               </div>
             )}
+
+            <div className={`hv-objective-pill hv-objective-pill--${objective.tone}`}>
+              <span className="hv-unskew hv-tabular">{objective.text}</span>
+            </div>
           </div>
 
           {/* TOP-RIGHT: Kills, Auto-Aim Badge, Pause Button */}
@@ -892,6 +934,21 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* GENTLE 5-SECOND FADING CONTROL TIP (non-blocking) */}
+      {showControlTip && (
+        <div
+          className={`hv-control-tip ${isTouch ? 'hv-control-tip--touch' : ''}`}
+          style={{ opacity: controlTipOpacity }}
+          aria-live="polite"
+        >
+          <span className="hv-unskew">
+            {isTouch
+              ? 'Left Thumb: Move  •  Attacks Auto-Fire  •  Tap Right Buttons for Skills'
+              : 'WASD: Move  •  Attacks Auto-Fire  •  Space: Dash  •  Q / E / R: Skills'}
+          </span>
         </div>
       )}
 

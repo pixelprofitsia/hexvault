@@ -145,10 +145,10 @@ export class WaveDirector {
       elapsedSec: 0,
     });
 
-    // Immediate crisp skirmish pack around player at ~360-480u
-    for (let i = 0; i < 8; i++) {
-      const ang = (i / 8) * Math.PI * 2 + ctx.rng.range(-0.2, 0.2);
-      const dist = ctx.rng.range(360, 480);
+    // Welcoming opening pack of 6 Rot Zombies at comfortable 380-480u breathing room
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + ctx.rng.range(-0.2, 0.2);
+      const dist = ctx.rng.range(380, 480);
       const sx = ctx.player.x + Math.cos(ang) * dist;
       const sy = ctx.player.y + Math.sin(ang) * dist;
       if (!isPositionBlocked(sx, sy, 18, ctx.map, true)) {
@@ -355,7 +355,7 @@ export class WaveDirector {
       this.spawnTimer = wave.spawnIntervalSec;
       const activeCount = ctx.pools.enemies.activeCount;
       if (activeCount < wave.maxConcurrent) {
-        const batchSize = wave.index >= 4 ? 5 : wave.index >= 2 ? 4 : 3;
+        const batchSize = wave.index === 0 ? 2 : wave.index <= 2 ? 3 : 4;
         const toSpawn = Math.min(batchSize, wave.maxConcurrent - activeCount);
         this.spawnWaveBatch(ctx, wave, toSpawn);
       }

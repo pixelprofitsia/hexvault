@@ -1,14 +1,14 @@
 import type { AutoWeaponDef, DeedDef, PassiveDef, TagPerkDef } from '@data/schemas';
 
 /**
- * HEXVAULT M1 Auto-Weapons (5 weapons × 2 Lv 5 Branching Evolutions = 10 evolved forms).
- * Every weapon levels Lv 1..4 via XP drafts and unlocks a Branch A vs Branch B comic Evolution at Lv 5.
+ * HEXVAULT Auto-Weapons (5 weapons × 2 Lv 5 Branching Evolutions = 10 evolved forms).
+ * Ultra-concise 4-8 word copy for instant (<1s) scan on Level-Up & Evolution cards.
  */
 export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
   {
     id: 'arc_cleaver',
-    name: 'Arc Cleaver',
-    description: 'Sweeps razor-sharp crescent ink slashes through nearby packs.',
+    name: 'Ivory Greatsword',
+    description: 'Wide sword slash in front',
     tags: ['kinetic', 'spark'],
     archetype: 'cleave',
     accentColor: '#FFE600',
@@ -20,17 +20,17 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
     baseSpeed: 0,
     basePierce: 99,
     levels: [
-      { level: 1, dmgMult: 1.0, cdMult: 1.0, desc: 'Wide kinetic crescent cleave.' },
-      { level: 2, dmgMult: 1.25, cdMult: 0.92, areaDelta: 0.12, desc: '+25% damage, +12% reach, faster swing.' },
-      { level: 3, dmgMult: 1.5, cdMult: 0.85, countDelta: 1, desc: 'Sweeps a twin backhand follow-up slash.' },
-      { level: 4, dmgMult: 1.8, cdMult: 0.78, areaDelta: 0.18, desc: '+30% damage & wide sweep. Ready for Lv 5 Evolution!' },
+      { level: 1, dmgMult: 1.0, cdMult: 1.0, desc: 'Wide sword slash in front' },
+      { level: 2, dmgMult: 1.25, cdMult: 0.92, areaDelta: 0.12, desc: '+25% Damage • Wider Slash' },
+      { level: 3, dmgMult: 1.5, cdMult: 0.85, countDelta: 1, desc: 'Double Slash • Faster Swing' },
+      { level: 4, dmgMult: 1.8, cdMult: 0.78, areaDelta: 0.18, desc: '+30% Damage • Ready to Evolve!' },
     ],
     evolutions: [
       {
         id: 'guillotine_orbit',
         name: 'Guillotine Orbit',
         branch: 'A',
-        summary: 'Every swing unleashes a massive 360° crimson-gold crescent wave with heavy knockback.',
+        summary: '360° spinning sword storm around you',
         mutationType: 'orbit_360_finisher',
         accentColor: '#FFE600',
         statMultipliers: { dmgMult: 2.35, cdMult: 0.7, areaMult: 1.45, critChanceBonus: 0.12 },
@@ -40,7 +40,7 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
         id: 'phantom_echoes',
         name: 'Phantom Echoes',
         branch: 'B',
-        summary: 'Slashes project twin piercing comic-ink shockwaves 380u downrange.',
+        summary: 'Fires twin piercing golden slash waves',
         mutationType: 'piercing_ink_wave',
         accentColor: '#00F0FF',
         statMultipliers: { dmgMult: 2.1, cdMult: 0.68, areaMult: 1.2, countDelta: 2, speedMult: 1.0 },
@@ -51,7 +51,7 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
   {
     id: 'ricochet_repeater',
     name: 'Ricochet Repeater',
-    description: 'Fires crisp high-velocity bolts that bank off arena walls and pillars.',
+    description: 'Bolts bounce off walls & trees',
     tags: ['kinetic'],
     archetype: 'ricochet',
     accentColor: '#00F0FF',
@@ -64,17 +64,17 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
     basePierce: 1,
     baseBounces: 2,
     levels: [
-      { level: 1, dmgMult: 1.0, cdMult: 1.0, desc: 'High-speed bolt with 2 wall ricochets.' },
-      { level: 2, dmgMult: 1.22, cdMult: 0.9, countDelta: 1, desc: 'Fires +1 extra bolt per volley, faster fire rate.' },
-      { level: 3, dmgMult: 1.45, cdMult: 0.84, bounceDelta: 2, pierceDelta: 1, desc: '+2 wall bounces & +1 pierce.' },
-      { level: 4, dmgMult: 1.75, cdMult: 0.76, countDelta: 1, desc: '3-bolt trick volley. Ready for Lv 5 Evolution!' },
+      { level: 1, dmgMult: 1.0, cdMult: 1.0, desc: 'Bolts bounce off walls & trees' },
+      { level: 2, dmgMult: 1.22, cdMult: 0.9, countDelta: 1, desc: '+1 Bolt • Faster Fire Rate' },
+      { level: 3, dmgMult: 1.45, cdMult: 0.84, bounceDelta: 2, pierceDelta: 1, desc: '+2 Wall Bounces • +1 Pierce' },
+      { level: 4, dmgMult: 1.75, cdMult: 0.76, countDelta: 1, desc: '+1 Bolt • Ready to Evolve!' },
     ],
     evolutions: [
       {
         id: 'pinball_barrage',
         name: 'Pinball Barrage',
         branch: 'A',
-        summary: 'Wall & pillar bounces split into extra kinetic shards that flood corridors.',
+        summary: 'Bolts split into 2 on every bounce',
         mutationType: 'wall_split_ricochet',
         accentColor: '#00F0FF',
         statMultipliers: { dmgMult: 2.0, cdMult: 0.65, countDelta: 2, bounceDelta: 4, speedMult: 1.15 },
@@ -84,7 +84,7 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
         id: 'railgun_puncture',
         name: 'Railgun Puncture',
         branch: 'B',
-        summary: 'Hyper-velocity rail slugs pierce 8 foes with +25% Crit Chance.',
+        summary: 'Fast bolts pierce 8 foes • +25% Crit',
         mutationType: 'hyper_pierce_beam',
         accentColor: '#FFE600',
         statMultipliers: { dmgMult: 2.65, cdMult: 0.72, pierceDelta: 7, speedMult: 1.4, critChanceBonus: 0.25 },
@@ -94,8 +94,8 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
   },
   {
     id: 'saw_orbitals',
-    name: 'Saw-Disc Orbitals',
-    description: 'Razor graphic-novel discs orbit you, shredding swarmers and knocking back flyers.',
+    name: 'Spinning Blades',
+    description: 'Spinning blades circle around you',
     tags: ['kinetic', 'void'],
     archetype: 'orbital',
     accentColor: '#3A86FF',
@@ -107,17 +107,17 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
     baseSpeed: 3.6,
     basePierce: 99,
     levels: [
-      { level: 1, dmgMult: 1.0, cdMult: 1.0, desc: '2 spinning saw-discs guard your perimeter.' },
-      { level: 2, dmgMult: 1.25, cdMult: 0.92, countDelta: 1, desc: '+1 saw-disc and +25% shred damage.' },
-      { level: 3, dmgMult: 1.5, cdMult: 0.85, areaDelta: 0.18, desc: 'Larger blades & faster orbit RPM.' },
-      { level: 4, dmgMult: 1.8, cdMult: 0.78, countDelta: 1, desc: '4 razor orbitals. Ready for Lv 5 Evolution!' },
+      { level: 1, dmgMult: 1.0, cdMult: 1.0, desc: '2 spinning blades circle around you' },
+      { level: 2, dmgMult: 1.25, cdMult: 0.92, countDelta: 1, desc: '+1 Blade • +25% Damage' },
+      { level: 3, dmgMult: 1.5, cdMult: 0.85, areaDelta: 0.18, desc: 'Bigger Blades • Faster Spin' },
+      { level: 4, dmgMult: 1.8, cdMult: 0.78, countDelta: 1, desc: '+1 Blade • Ready to Evolve!' },
     ],
     evolutions: [
       {
         id: 'chainsaw_halo',
         name: 'Chainsaw Halo',
         branch: 'A',
-        summary: 'Ignites a blazing 6-blade hyper-RPM halo that shreds anything approaching.',
+        summary: 'Permanent 6-blade fast chainsaw ring',
         mutationType: 'high_rpm_shredder',
         accentColor: '#3A86FF',
         statMultipliers: { dmgMult: 2.35, cdMult: 0.65, areaMult: 1.32, countDelta: 2, speedMult: 1.65 },
@@ -127,7 +127,7 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
         id: 'ricochet_yoyo',
         name: 'Ricochet Yo-Yo',
         branch: 'B',
-        summary: 'Periodically slings spinning discs outward to bounce off arena pillars and boomerang back.',
+        summary: 'Blades launch and bounce off walls',
         mutationType: 'crit_launch_yoyo',
         accentColor: '#A855F7',
         statMultipliers: { dmgMult: 2.45, cdMult: 0.72, areaMult: 1.2, bounceDelta: 3, critChanceBonus: 0.15 },
@@ -137,8 +137,8 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
   },
   {
     id: 'arc_chain_coil',
-    name: 'Arc-Chain Coil',
-    description: 'Zaps priority foes with jagged ink lightning that leaps across packs.',
+    name: 'Chain Lightning',
+    description: 'Lightning chains between 3 nearby foes',
     tags: ['spark'],
     archetype: 'chain_arc',
     accentColor: '#00F0FF',
@@ -150,17 +150,17 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
     baseSpeed: 0,
     basePierce: 0,
     levels: [
-      { level: 1, dmgMult: 1.0, cdMult: 1.0, desc: 'Lightning arcs jump between 3 enemies.' },
-      { level: 2, dmgMult: 1.25, cdMult: 0.9, countDelta: 1, desc: '+1 chain jump & faster recharge.' },
-      { level: 3, dmgMult: 1.5, cdMult: 0.82, countDelta: 2, desc: '+2 chain jumps & higher zap damage.' },
-      { level: 4, dmgMult: 1.85, cdMult: 0.75, areaDelta: 0.2, desc: '6-target lightning web. Ready for Lv 5 Evolution!' },
+      { level: 1, dmgMult: 1.0, cdMult: 1.0, desc: 'Lightning chains between 3 foes' },
+      { level: 2, dmgMult: 1.25, cdMult: 0.9, countDelta: 1, desc: '+1 Lightning Jump • Faster Zap' },
+      { level: 3, dmgMult: 1.5, cdMult: 0.82, countDelta: 2, desc: '+2 Lightning Jumps • +25% Damage' },
+      { level: 4, dmgMult: 1.85, cdMult: 0.75, areaDelta: 0.2, desc: '6-Foe Storm • Ready to Evolve!' },
     ],
     evolutions: [
       {
         id: 'tesla_cascade',
         name: 'Tesla Cascade',
         branch: 'A',
-        summary: 'Chains across 10 foes and detonates an electric nova on the final target.',
+        summary: 'Massive 10-target storm + shock blast',
         mutationType: 'super_chain_nova',
         accentColor: '#00F0FF',
         statMultipliers: { dmgMult: 2.25, cdMult: 0.68, countDelta: 4, areaMult: 1.35 },
@@ -168,9 +168,9 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
       },
       {
         id: 'overcharge_spire',
-        name: 'Overcharge Spire',
+        name: 'Thunder Spire',
         branch: 'B',
-        summary: 'Drops high-crit thunderbolts that blast a 120u zone and apply Marked (+25% dmg).',
+        summary: 'Lightning strikes explode & Mark foes',
         mutationType: 'marked_thunder_strike',
         accentColor: '#FFE600',
         statMultipliers: { dmgMult: 2.8, cdMult: 0.74, areaMult: 1.4, critChanceBonus: 0.22 },
@@ -180,8 +180,8 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
   },
   {
     id: 'acid_ink_pool',
-    name: 'Acid Ink-Pool',
-    description: 'Lob corrosive halftone ink puddles that melt and slow pursuing hordes.',
+    name: 'Acid Pools',
+    description: 'Toxic puddles burn and slow foes',
     tags: ['void'],
     archetype: 'ground_dot',
     accentColor: '#A855F7',
@@ -193,17 +193,17 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
     baseSpeed: 0,
     basePierce: 99,
     levels: [
-      { level: 1, dmgMult: 1.0, cdMult: 1.0, desc: 'Throws a corrosive 78u ink puddle (3.4s, 20% slow).' },
-      { level: 2, dmgMult: 1.25, cdMult: 0.9, areaDelta: 0.16, desc: 'Wider puddles & +25% melt DPS.' },
-      { level: 3, dmgMult: 1.5, cdMult: 0.84, countDelta: 1, desc: 'Throws 2 corrosive ink puddles per volley.' },
-      { level: 4, dmgMult: 1.85, cdMult: 0.76, areaDelta: 0.18, desc: 'Massive melting slicks. Ready for Lv 5 Evolution!' },
+      { level: 1, dmgMult: 1.0, cdMult: 1.0, desc: 'Toxic puddles burn and slow foes' },
+      { level: 2, dmgMult: 1.25, cdMult: 0.9, areaDelta: 0.16, desc: 'Wider Puddles • +25% Burn' },
+      { level: 3, dmgMult: 1.5, cdMult: 0.84, countDelta: 1, desc: 'Throws 2 Toxic Puddles' },
+      { level: 4, dmgMult: 1.85, cdMult: 0.76, areaDelta: 0.18, desc: 'Huge Puddles • Ready to Evolve!' },
     ],
     evolutions: [
       {
         id: 'corrosive_bloom',
         name: 'Corrosive Bloom',
         branch: 'A',
-        summary: 'Enemies dying inside ink pools explode and splash fresh mini-pools outward.',
+        summary: 'Dying foes erupt into fresh pools',
         mutationType: 'chain_death_puddle',
         accentColor: '#00F5A0',
         statMultipliers: { dmgMult: 2.3, cdMult: 0.72, areaMult: 1.35, countDelta: 1 },
@@ -211,9 +211,9 @@ export const AUTO_WEAPONS: readonly AutoWeaponDef[] = [
       },
       {
         id: 'singularity_mire',
-        name: 'Singularity Mire',
+        name: 'Gravity Mire',
         branch: 'B',
-        summary: 'Giant void-ink mires slow by 45% and steadily pull enemies toward the core.',
+        summary: 'Giant pools slow & pull foes in',
         mutationType: 'pulling_ink_mire',
         accentColor: '#A855F7',
         statMultipliers: { dmgMult: 2.45, cdMult: 0.75, areaMult: 1.55 },
@@ -230,13 +230,13 @@ export function getAutoWeaponDef(id: string): AutoWeaponDef {
 }
 
 /**
- * HEXVAULT M1 Passives (5 punchy in-run upgrades).
+ * HEXVAULT M1 Passives (5 punchy, instantly scannable in-run upgrades).
  */
 export const PASSIVES: readonly PassiveDef[] = [
   {
     id: 'haste',
-    name: 'Turbo Rhythm',
-    description: '+12% Auto-Weapon attack speed per rank.',
+    name: 'Attack Speed',
+    description: '+12% Faster Auto-Attacks',
     maxLevel: 5,
     accentColor: '#FFE600',
     tags: ['spark'],
@@ -244,8 +244,8 @@ export const PASSIVES: readonly PassiveDef[] = [
   },
   {
     id: 'area',
-    name: 'Broadside Ink',
-    description: '+15% weapon & spell area of effect per rank.',
+    name: 'Attack Size',
+    description: '+15% Larger Attacks & Skills',
     maxLevel: 5,
     accentColor: '#A855F7',
     tags: ['void'],
@@ -253,8 +253,8 @@ export const PASSIVES: readonly PassiveDef[] = [
   },
   {
     id: 'multishot',
-    name: 'Double Print',
-    description: '+1 extra projectile, blade, pool, or chain jump per rank.',
+    name: 'Extra Projectile',
+    description: '+1 Extra Bolt, Blade, or Jump',
     maxLevel: 3,
     accentColor: '#00F0FF',
     tags: ['kinetic'],
@@ -262,8 +262,8 @@ export const PASSIVES: readonly PassiveDef[] = [
   },
   {
     id: 'crit_edge',
-    name: 'Halftone Edge',
-    description: '+8% Crit Chance, +15% Crit Damage & bleeding ink DoT on crit.',
+    name: 'Critical Edge',
+    description: '+8% Crit Chance • Bleed on Crit',
     maxLevel: 5,
     accentColor: '#FF4D3D',
     tags: ['kinetic'],
@@ -271,8 +271,8 @@ export const PASSIVES: readonly PassiveDef[] = [
   },
   {
     id: 'active_cdr',
-    name: 'Quickdraw Coil',
-    description: '-10% Active Spell cooldowns & +12% XP Pickup Magnet per rank.',
+    name: 'Quick Cooldowns',
+    description: '-10% Skill Cooldowns • +12% Magnet',
     maxLevel: 5,
     accentColor: '#00F5A0',
     tags: ['spark'],
@@ -295,7 +295,7 @@ export const TAG_PERKS: readonly TagPerkDef[] = [
     tag: 'kinetic',
     threshold: 2,
     name: 'Kinetic Momentum (2)',
-    description: '+20% Knockback force and +15% Damage against stunned or wall-slammed foes.',
+    description: '+20% Knockback & +15% Damage vs stunned foes.',
     accentColor: '#FFE600',
     params: { knockbackBonusPct: 0.2, stunnedDmgBonusPct: 0.15 },
   },
@@ -304,7 +304,7 @@ export const TAG_PERKS: readonly TagPerkDef[] = [
     tag: 'spark',
     threshold: 2,
     name: 'Arc Resonance (2)',
-    description: 'Spark & Chain attacks gain +2 extra jumps and crits shave 0.08s off Active CDs.',
+    description: '+2 Chain jumps & crits reduce Skill CDs.',
     accentColor: '#00F0FF',
     params: { extraChainJumps: 2, critActiveCdRefundSec: 0.08 },
   },
@@ -313,7 +313,7 @@ export const TAG_PERKS: readonly TagPerkDef[] = [
     tag: 'void',
     threshold: 2,
     name: 'Ink Undertow (2)',
-    description: '+18% Area on all weapons & +15% Damage against Slowed or Marked enemies.',
+    description: '+18% Attack Size & +15% Damage vs slowed/Marked.',
     accentColor: '#A855F7',
     params: { areaBonusPct: 0.18, debuffedDmgBonusPct: 0.15 },
   },
@@ -326,7 +326,7 @@ export const DEEDS: readonly DeedDef[] = [
   {
     id: 'deed_first_extract',
     name: 'Clean Getaway',
-    description: 'Successfully extract from Shattered Clocktower Plaza.',
+    description: 'Successfully extract from Ashwood Citadel.',
     rewardType: 'shards',
     rewardAmount: 60,
   },
@@ -340,7 +340,7 @@ export const DEEDS: readonly DeedDef[] = [
   {
     id: 'deed_slayer_250',
     name: 'Ink Spill',
-    description: 'Defeat 250 enemies in a single raid.',
+    description: 'Defeat 250 undead in a single raid.',
     rewardType: 'blueprint',
     rewardId: 'bp_ricochet_repeater',
   },
@@ -353,8 +353,8 @@ export const DEEDS: readonly DeedDef[] = [
   },
   {
     id: 'deed_boss_slayer',
-    name: 'Clockbreaker',
-    description: 'Defeat The Bailiff of Clocks to unlock the Hex-Broker class.',
+    name: 'Titan Slayer',
+    description: 'Defeat FRANKENSTEIN to unlock the Hex-Broker class.',
     rewardType: 'class',
     rewardId: 'hex_broker',
   },
