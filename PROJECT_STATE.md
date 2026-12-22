@@ -3,7 +3,7 @@
 ## Resume Prompt
 Continue building **HEXVAULT** (Spider-Verse graphic-novel True 2:1 Isometric Medieval Undead Extraction Survivors-like in TypeScript + Vite + PixiJS v8 WebGL2 + React UI) inside `/Users/arturstitovs/Desktop/antigravity/my game`. Read `PROJECT_STATE.md` first, run `npm run typecheck && npm run test`, and continue with Milestone 6 (Biome 2 / Boss 2 / Audio Polish / Native Packaging).
 
-## Current Status — `v0.5.0-camp` (Walkable *Halls of Torment* Camp Hub & True Two-Sided Models) COMPLETE
+## Current Status — `v0.5.1-knight` (Walkable Camp Hub, Two-Sided Models & Hornless Paladin Helmet) COMPLETE
 - **Live Playable Build (GitHub Pages / Installable PWA):** https://pixelprofitsia.github.io/hexvault/
   - Desktop Mobile-Preview Query: `?mobile=1` | Debug HUD: `?debug=1` or `` ` ``
 - **GitHub Repository:** https://github.com/pixelprofitsia/hexvault
@@ -21,7 +21,8 @@ Continue building **HEXVAULT** (Spider-Verse graphic-novel True 2:1 Isometric Me
   - Generated 4 dedicated opposite-side Nano Banana art sheets (`assets/sheets/sheet_01b`..`04b`), sliced losslessly by `scripts/slice_sheets.py` into ONE single **`2020×1368`** WebGL2 atlas (`public/assets/hexvault_atlas.png`: **78 frames** = `46` base right+left sprites + `32` paired `#F8F7FF` hit-flash silhouettes) + auto-generated `LEFT_SPRITE_MAP` in `src/render/atlasFrames.ts`.
   - Zero-GC `TextureRegistry.getMedievalTexture(key, facingLeft)` + `PixiRenderer` per-entity facing hysteresis with pool-slot generation ID tracking (`enemyFacingIds`) and positive `scale.x > 0` across Hero, Armored Warhorse, Dash ghosts, all 6 Undead roles, and all 4 Frankenstein poses — enemies approaching from left show right-facing art and from right show left-facing art with consistent Spider-Verse lighting.
 - **Earlier Milestones (`v0.1.0`–`v0.4.1`):**
-  - True 2:1 dimetric isometric projection (`IsoProjection.ts`), screen-aligned controls, dense escalating undead hordes (`60 → 280` caps, `7,200 HP` Frankenstein, 4 formations) + bleed-splitter fix, readable pacing & bare-minimum cognitive-load Level-Up cards, two-thumb mobile landscape controls + installable PWA (`public/sw.js` `hexvault-v0.5.0`).
+  - True 2:1 dimetric isometric projection (`IsoProjection.ts`), screen-aligned controls, dense escalating undead hordes (`60 → 280` caps, `7,200 HP` Frankenstein, 4 formations) + bleed-splitter fix, readable pacing & bare-minimum cognitive-load Level-Up cards, two-thumb mobile landscape controls + installable PWA (`public/sw.js` `hexvault-v0.5.1`).
+  - **Hornless Paladin Helmet (`v0.5.1-knight`):** Removed helmet horns from both right-facing (`sheet_01`) and left-facing (`sheet_01b`) White Plate Knight sprites, paired `#F8F7FF` flash silhouettes, and `preview_knight.png` to match the sleek rounded steel armet on the mounted Armored Warhorse.
 
 ## Architectural Guardrails
 - **Headless Purity:** `src/engine/`, `src/data/`, `src/sim/` MUST NEVER import `pixi.js`, `react`, or DOM globals.
