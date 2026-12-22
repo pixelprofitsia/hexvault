@@ -1,5 +1,6 @@
 import type {
   BuildTag,
+  CampStationKind,
   EnemyRole,
   GearSlot,
   LevelMapDef,
@@ -431,6 +432,8 @@ export interface ISimWorld {
   readonly earlyExtractionRemainingSec: number;
   readonly extractionOpen: boolean;
   readonly bossDefeated: boolean;
+  readonly activeCampStation: CampStationKind | null;
+  readonly campGateProgress: number;
 
   // Run lifecycle
   startRun(seed?: number): void;

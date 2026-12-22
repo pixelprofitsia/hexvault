@@ -1,4 +1,5 @@
 import {
+  CAMP_MAP,
   CLASSES,
   GEAR_ITEMS,
   getClassDef,
@@ -6,10 +7,10 @@ import {
   getGearDef,
   LEVEL1_MAP,
 } from '@data/index';
-import type { EnemyRole, LevelMapDef } from '@data/schemas';
+import type { CampStationKind, EnemyRole, LevelMapDef } from '@data/schemas';
 import { EventBus, type LootDropKind } from '@engine/EventBus';
 import { SeededRng } from '@engine/Rng';
-import type { InputFrame } from '@input/types';
+import { createEmptyInputFrame, type InputFrame } from '@input/types';
 import {
   applyBankRunLoot,
   applyCraftBlueprint,
@@ -84,7 +85,10 @@ function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
 }
 
-function createInitialPlayer(save: Readonly<SaveState>): PlayerState {
+function createInitialPlayer(
+  save: Readonly<SaveState>,
+  map: LevelMapDef = LEVEL1_MAP,
+): PlayerState {
   const cls = getClassDef(save.selectedClassId);
   const emptySpell = (slot: 'weapon' | 'offhand' | 'mount') => ({
     slot,
@@ -98,10 +102,10 @@ function createInitialPlayer(save: Readonly<SaveState>): PlayerState {
   });
 
   return {
-    x: LEVEL1_MAP.playerSpawn.x,
-    y: LEVEL1_MAP.playerSpawn.y,
-    prevX: LEVEL1_MAP.playerSpawn.x,
-    prevY: LEVEL1_MAP.playerSpawn.y,
+    x: map.playerSpawn.x,
+    y: map.playerSpawn.y,
+    prevX: map.playerSpawn.x,
+    prevY: map.playerSpawn.y,
     vx: 0,
     vy: 0,
     facingAngle: 0,
@@ -136,8 +140,8 @@ function createInitialPlayer(save: Readonly<SaveState>): PlayerState {
     dashLockoutTimer: 0,
     dashDirX: 1,
     dashDirY: 0,
-    dashStartX: LEVEL1_MAP.playerSpawn.x,
-    dashStartY: LEVEL1_MAP.playerSpawn.y,
+    dashStartX: map.playerSpawn.x,
+    dashStartY: map.playerSpawn.y,
     isVaulting: false,
     grazeBuffTimer: 0,
     hasteBuffTimer: 0,
@@ -229,10 +233,12 @@ function buildMapInteractables(map: LevelMapDef): InteractableState[] {
  * Zero imports from pixi.js, react, or DOM — 100% deterministic and Node/Vitest runnable.
  */
 export class SimWorld implements ISimWorld {
-  public readonly map: LevelMapDef = LEVEL1_MAP;
   public readonly events = new EventBus();
 
+  private _map: LevelMapDef = CAMP_MAP;
   private _phase: RunPhase = 'hub';
+  private _activeCampStation: CampStationKind | null = null;
+  private _campGateProgress = 0;
   private _elapsedSec = 0;
   private _save: SaveState;
   private readonly onSaveChanged?: (save: SaveState) => void;
@@ -267,22 +273,23 @@ export class SimWorld implements ISimWorld {
   private readonly bossSystem = new BossSystem();
 
   private readonly ctx: CombatContext;
+  private readonly campInputScratch: InputFrame = createEmptyInputFrame('kbm');
   private cachedShieldRegenSec = 0;
 
   constructor(initialSave?: SaveState, onSaveChanged?: (save: SaveState) => void) {
     this._save = initialSave ? migrateSave(initialSave) : createDefaultSave();
     this.onSaveChanged = onSaveChanged;
-    this.spatialHash = new SpatialHash(this.map.width, this.map.height, 64, 2048);
-    this._player = createInitialPlayer(this._save);
+    this.spatialHash = new SpatialHash(LEVEL1_MAP.width, LEVEL1_MAP.height, 64, 2048);
+    this._player = createInitialPlayer(this._save, CAMP_MAP);
     this._boss = createInitialBoss();
-    this._interactables = buildMapInteractables(this.map);
+    this._interactables = buildMapInteractables(CAMP_MAP);
 
     this.ctx = {
       pools: this.pools,
       spatialHash: this.spatialHash,
       player: this._player,
       boss: this._boss,
-      map: this.map,
+      map: this._map,
       interactables: this._interactables,
       events: this.events,
       rng: this.rng,
@@ -309,16 +316,27 @@ export class SimWorld implements ISimWorld {
         this.spawnLootDrop(x, y, kind, value, blueprintId),
     };
 
-    recalculatePlayerStats(this._player, this._save);
-    this.activeSpellSystem.syncSpellSlots(this._player, this._save);
+    this.enterCampHub();
   }
 
   // =========================================================================
   // ISimWorld Read-Only Getters
   // =========================================================================
 
+  get map(): LevelMapDef {
+    return this._map;
+  }
+
   get phase(): RunPhase {
     return this._phase;
+  }
+
+  get activeCampStation(): CampStationKind | null {
+    return this._activeCampStation;
+  }
+
+  get campGateProgress(): number {
+    return this._campGateProgress;
   }
 
   get elapsedSec(): number {
@@ -414,6 +432,11 @@ export class SimWorld implements ISimWorld {
       seed !== undefined ? seed >>> 0 : (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     this.rng.setState(runSeed);
 
+    this._map = LEVEL1_MAP;
+    this.ctx.map = LEVEL1_MAP;
+    this._activeCampStation = null;
+    this._campGateProgress = 0;
+
     this.pools.clearAll();
     this.spatialHash.clear();
     this.events.clear();
@@ -434,14 +457,14 @@ export class SimWorld implements ISimWorld {
     this.ctx.bossDefeated = false;
 
     // Reset map interactables
-    this._interactables = buildMapInteractables(this.map);
+    this._interactables = buildMapInteractables(this._map);
     this.ctx.interactables = this._interactables;
 
     // Reset BossState
     Object.assign(this._boss, createInitialBoss());
 
     // Initialize Player from selected Class & Hub Gear
-    const freshPlayer = createInitialPlayer(this._save);
+    const freshPlayer = createInitialPlayer(this._save, this._map);
     Object.assign(this._player, freshPlayer);
 
     const weaponGear = getGearDef(this._save.equippedGear.weapon);
@@ -478,6 +501,11 @@ export class SimWorld implements ISimWorld {
   }
 
   step(dt: number, input: InputFrame): void {
+    if (this._phase === 'hub') {
+      this.stepCampHub(dt, input);
+      return;
+    }
+
     if (input.pausePressed) {
       if (this._phase === 'running') {
         this._phase = 'paused';
@@ -614,12 +642,7 @@ export class SimWorld implements ISimWorld {
   }
 
   returnToHub(): void {
-    this._phase = 'hub';
-    this._draftOptions = [];
-    this.pools.clearAll();
-    this.spatialHash.clear();
-    Object.assign(this._boss, createInitialBoss());
-    this.syncMetrics(0);
+    this.enterCampHub();
   }
 
   // =========================================================================
@@ -630,7 +653,7 @@ export class SimWorld implements ISimWorld {
     const ok = applySelectClass(this._save, classId);
     if (ok) {
       this._player.classId = classId;
-      recalculatePlayerStats(this._player, this._save);
+      this.refreshCampPlayerStatsInPlace();
       this.notifySaveChanged();
     }
     return ok;
@@ -640,8 +663,7 @@ export class SimWorld implements ISimWorld {
     const ok = applyEquipGear(this._save, gearId);
     if (ok) {
       this._player.equippedGear = { ...this._save.equippedGear };
-      recalculatePlayerStats(this._player, this._save);
-      this.activeSpellSystem.syncSpellSlots(this._player, this._save);
+      this.refreshCampPlayerStatsInPlace();
       this.notifySaveChanged();
     }
     return ok;
@@ -650,8 +672,7 @@ export class SimWorld implements ISimWorld {
   upgradeGear(gearId: string): boolean {
     const ok = applyUpgradeGear(this._save, gearId);
     if (ok) {
-      recalculatePlayerStats(this._player, this._save);
-      this.activeSpellSystem.syncSpellSlots(this._player, this._save);
+      this.refreshCampPlayerStatsInPlace();
       this.notifySaveChanged();
     }
     return ok;
@@ -741,6 +762,146 @@ export class SimWorld implements ISimWorld {
 
   getGodMode(): boolean {
     return this._godMode;
+  }
+
+  // =========================================================================
+  // Walkable Camp Hub Simulation (Halls of Torment Sanctuary)
+  // =========================================================================
+
+  private enterCampHub(): void {
+    this._phase = 'hub';
+    this._map = CAMP_MAP;
+    this.ctx.map = CAMP_MAP;
+    this._activeCampStation = null;
+    this._campGateProgress = 0;
+    this._elapsedSec = 0;
+    this.ctx.elapsedSec = 0;
+    this._draftOptions = [];
+
+    this.pools.clearAll();
+    this.spatialHash.clear();
+    this.events.clear();
+    this.dashSystem.reset();
+    this.activeSpellSystem.reset();
+    this.autoWeaponSystem.reset();
+    this.enemyAISystem.reset();
+    this.waveDirector.reset();
+    this.bossSystem.reset();
+
+    this._interactables = buildMapInteractables(CAMP_MAP);
+    this.ctx.interactables = this._interactables;
+    Object.assign(this._boss, createInitialBoss());
+    this.ctx.bossDefeated = false;
+
+    const freshPlayer = createInitialPlayer(this._save, CAMP_MAP);
+    Object.assign(this._player, freshPlayer);
+    this._player.facingAngle = 0;
+    this._player.aimAngle = 0;
+    this._player.weapons = [];
+    this._player.passives = [];
+    this._player.banishedIds = [];
+    this._player.unbankedBlueprints = [];
+
+    const hubStats = computeHubGearStats(this._save);
+    this.cachedShieldRegenSec = hubStats.shieldRegenSec;
+    this._player.greedMultiplier = 1 + hubStats.satchelBonusPct;
+
+    recalculatePlayerStats(this._player, this._save);
+    this._player.hp = this._player.maxHp;
+    this._player.shieldPips = this._player.maxShieldPips;
+    this._player.dashCharges = this._player.maxDashCharges;
+    this._player.dashRechargeTimer = 0;
+    this.activeSpellSystem.syncSpellSlots(this._player, this._save);
+    this._player.spells.weapon.cooldownRemaining = 0;
+    this._player.spells.offhand.cooldownRemaining = 0;
+    this._player.spells.mount.cooldownRemaining = 0;
+
+    this.syncMetrics(0);
+  }
+
+  private refreshCampPlayerStatsInPlace(): void {
+    const hubStats = computeHubGearStats(this._save);
+    this.cachedShieldRegenSec = hubStats.shieldRegenSec;
+    recalculatePlayerStats(this._player, this._save);
+    this.activeSpellSystem.syncSpellSlots(this._player, this._save);
+    if (this._phase === 'hub') {
+      this._player.hp = this._player.maxHp;
+      this._player.shieldPips = this._player.maxShieldPips;
+      this._player.dashCharges = this._player.maxDashCharges;
+      this._player.dashRechargeTimer = 0;
+      this._player.mountId = this._save.equippedGear.mount;
+    }
+  }
+
+  private stepCampHub(dt: number, input: InputFrame): void {
+    const t0 = nowMs();
+    this._elapsedSec += dt;
+    this.ctx.elapsedSec = this._elapsedSec;
+
+    // Copy input into zero-GC scratch frame with Q/E combat spells suppressed so [E] cleanly interacts with stations
+    const campInput = this.campInputScratch;
+    campInput.moveX = input.moveX;
+    campInput.moveY = input.moveY;
+    campInput.aimWorldX = input.aimWorldX;
+    campInput.aimWorldY = input.aimWorldY;
+    campInput.aimDirX = input.aimDirX;
+    campInput.aimDirY = input.aimDirY;
+    campInput.hasManualAim = input.hasManualAim;
+    campInput.dashDirX = input.dashDirX;
+    campInput.dashDirY = input.dashDirY;
+    campInput.hasDashAim = input.hasDashAim;
+    campInput.autoAimLockToggle = false;
+    campInput.dashPressed = input.dashPressed;
+    campInput.weaponActivePressed = false;
+    campInput.offhandActivePressed = false;
+    campInput.mountActivePressed = input.mountActivePressed;
+    campInput.pausePressed = false;
+    campInput.debugTogglePressed = false;
+    campInput.deviceType = input.deviceType;
+
+    // 1. Cape Dash + Crisp Wall-Slide Movement + Warhorse Mount Surge (ZERO enemies/waves/combat!)
+    this.dashSystem.update(this.ctx, campInput, dt);
+    updateMovementAndWorldTimers(this.ctx, campInput, dt, this.cachedShieldRegenSec);
+    this._player.aimAngle = this._player.facingAngle;
+    this.activeSpellSystem.update(this.ctx, campInput, dt);
+
+    // Keep Camp Sanctuary peaceful: clear any cape trail/decoy/needle combat entities immediately
+    if (this.pools.projectiles.activeCount > 0) this.pools.projectiles.clear();
+    if (this.pools.hazards.activeCount > 0) this.pools.hazards.clear();
+    if (this.pools.decoys.activeCount > 0) this.pools.decoys.clear();
+
+    // 2. Compute closest Camp Station within proximity radius
+    let activeStation: CampStationKind | null = null;
+    const stations = this._map.campStations;
+    if (stations && stations.length > 0) {
+      let bestDistSq = Infinity;
+      const px = this._player.x;
+      const py = this._player.y;
+      for (let i = 0; i < stations.length; i++) {
+        const st = stations[i]!;
+        const dx = px - st.x;
+        const dy = py - st.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= st.radius * st.radius && d2 < bestDistSq) {
+          bestDistSq = d2;
+          activeStation = st.kind;
+        }
+      }
+    }
+    this._activeCampStation = activeStation;
+
+    // 3. North Citadel Raid Gate channel -> seamless raid transition!
+    if (activeStation === 'raid_gate') {
+      this._campGateProgress = Math.min(1, this._campGateProgress + dt / 0.85);
+      if (this._campGateProgress >= 1) {
+        this.startRun();
+        return;
+      }
+    } else {
+      this._campGateProgress = Math.max(0, this._campGateProgress - dt * 2.5);
+    }
+
+    this.syncMetrics(nowMs() - t0);
   }
 
   // =========================================================================

@@ -60,10 +60,17 @@ async function bootstrap(): Promise<void> {
 
   await renderer.init(gameRoot);
   renderer.setMap(world.map);
+  renderer.resetRunVisuals(world.player.x, world.player.y);
 
   const canvas = gameRoot.querySelector('canvas');
   inputManager.attach(canvas, (cx, cy) => renderer.screenToWorld(cx, cy));
-  inputManager.setModalOpen(world.phase !== 'running');
+
+  let campDrawerOpen = false;
+  const syncModalLocked = (): void => {
+    const modalLocked = world.phase === 'hub' ? campDrawerOpen : world.phase !== 'running';
+    inputManager.setModalOpen(modalLocked);
+  };
+  inputManager.setModalOpen(false);
 
   let debugOpen = isParamEnabled('debug');
   let slowMoRemainingSec = 0;
@@ -154,17 +161,29 @@ async function bootstrap(): Promise<void> {
         }
       }
 
-      inputManager.setModalOpen(world.phase !== 'running');
+      syncModalLocked();
 
-      if (world.phase === 'running') {
+      if (world.phase === 'running' || (world.phase === 'hub' && !campDrawerOpen)) {
+        const prevMapId = world.map.id;
         world.step(fixedDt, input);
         const events = world.events.drain();
         if (events.length > 0) {
           processSimEvents(events);
         }
+        if (world.map.id !== prevMapId) {
+          renderer.setMap(world.map);
+          renderer.resetRunVisuals(world.player.x, world.player.y);
+          slowMoRemainingSec = 0;
+          loop.timeScale = 1.0;
+          loop.hitstopSec = 0;
+          loop.resetAccumulator();
+          campDrawerOpen = false;
+          inputManager.notifyModalClosed();
+          forceUi = true;
+        }
       }
 
-      inputManager.setModalOpen(world.phase !== 'running');
+      syncModalLocked();
       if (forceUi) {
         publishUi(true);
       }
@@ -206,6 +225,7 @@ async function bootstrap(): Promise<void> {
         loop.timeScale = 1.0;
         loop.hitstopSec = 0;
         loop.resetAccumulator();
+        campDrawerOpen = false;
         world.startRun(intent.seed);
         renderer.setMap(world.map);
         renderer.resetRunVisuals(world.player.x, world.player.y);
@@ -235,14 +255,18 @@ async function bootstrap(): Promise<void> {
         slowMoRemainingSec = 0;
         loop.timeScale = 1.0;
         loop.hitstopSec = 0;
+        campDrawerOpen = false;
         world.returnToHub();
+        renderer.setMap(world.map);
         renderer.resetRunVisuals(world.player.x, world.player.y);
+        inputManager.notifyModalClosed();
         break;
       case 'redeploy':
         slowMoRemainingSec = 0;
         loop.timeScale = 1.0;
         loop.hitstopSec = 0;
         loop.resetAccumulator();
+        campDrawerOpen = false;
         world.startRun();
         renderer.setMap(world.map);
         renderer.resetRunVisuals(world.player.x, world.player.y);
@@ -283,7 +307,7 @@ async function bootstrap(): Promise<void> {
       processSimEvents(events);
     }
 
-    inputManager.setModalOpen(world.phase !== 'running');
+    syncModalLocked();
     publishUi(true);
   };
 
@@ -351,6 +375,14 @@ async function bootstrap(): Promise<void> {
       bridge,
       touchAdapter: inputManager.touch,
       onModalClosed: () => inputManager.notifyModalClosed(),
+      onCampDrawerOpenChange: (open: boolean) => {
+        campDrawerOpen = open;
+        if (open) {
+          inputManager.touch.resetAll();
+        }
+        syncModalLocked();
+        publishUi(true);
+      },
     }),
   );
 

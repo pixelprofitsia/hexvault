@@ -4,8 +4,8 @@
  */
 
 export const ATLAS_URL = './assets/hexvault_atlas.png';
-export const ATLAS_WIDTH = 1264;
-export const ATLAS_HEIGHT = 1396;
+export const ATLAS_WIDTH = 2020;
+export const ATLAS_HEIGHT = 1368;
 
 export interface AtlasFrameRect {
   readonly x: number;
@@ -25,20 +25,36 @@ export type MedievalSpriteKey =
   | 'hero_knight_dash'
   | 'weapon_greatsword'
   | 'offhand_shield'
+  | 'hero_knight_idle_left'
+  | 'hero_knight_dash_left'
   | 'mount_horse_1'
   | 'mount_horse_2'
   | 'mount_mounted_1'
   | 'mount_mounted_2'
+  | 'mount_horse_1_left'
+  | 'mount_horse_2_left'
+  | 'mount_mounted_1_left'
+  | 'mount_mounted_2_left'
   | 'enemy_zombie'
   | 'enemy_ghoul'
   | 'enemy_charger'
   | 'enemy_vampire'
-  | 'enemy_sentinel'
+  | 'enemy_sentinel_left'
   | 'enemy_plague'
+  | 'enemy_zombie_left'
+  | 'enemy_ghoul_left'
+  | 'enemy_charger_left'
+  | 'enemy_vampire_left'
+  | 'enemy_sentinel'
+  | 'enemy_plague_left'
   | 'boss_frank_idle'
   | 'boss_frank_windup'
   | 'boss_frank_slam'
   | 'boss_frank_rage'
+  | 'boss_frank_idle_left'
+  | 'boss_frank_windup_left'
+  | 'boss_frank_slam_left'
+  | 'boss_frank_rage_left'
   | 'prop_tree'
   | 'prop_cottage'
   | 'prop_castle'
@@ -53,34 +69,70 @@ export type MedievalSpriteKey =
   | 'vfx_danger_orb';
 
 export const ATLAS_FRAMES: Readonly<Record<MedievalSpriteKey, MedievalAtlasFrameDef>> = {
-  hero_knight_idle: { x: 1094, y: 955, w: 112, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 2, y: 1109, w: 112, h: 148 } },
-  hero_knight_dash: { x: 116, y: 1109, w: 148, h: 146, anchorX: 0.5, anchorY: 0.56, flash: { x: 266, y: 1109, w: 148, h: 146 } },
-  weapon_greatsword: { x: 1062, y: 1259, w: 136, h: 42, anchorX: 0.22, anchorY: 0.5 },
-  offhand_shield: { x: 628, y: 1109, w: 94, h: 136, anchorX: 0.5, anchorY: 0.5 },
-  mount_horse_1: { x: 724, y: 1109, w: 196, h: 134, anchorX: 0.5, anchorY: 0.58, flash: { x: 922, y: 1109, w: 196, h: 134 } },
-  mount_horse_2: { x: 214, y: 1259, w: 196, h: 123, anchorX: 0.5, anchorY: 0.58, flash: { x: 412, y: 1259, w: 196, h: 123 } },
-  mount_mounted_1: { x: 203, y: 574, w: 210, h: 210, anchorX: 0.5, anchorY: 0.58, flash: { x: 415, y: 574, w: 210, h: 210 } },
-  mount_mounted_2: { x: 627, y: 574, w: 210, h: 163, anchorX: 0.5, anchorY: 0.58, flash: { x: 839, y: 574, w: 210, h: 163 } },
-  enemy_zombie: { x: 826, y: 955, w: 132, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 960, y: 955, w: 132, h: 148 } },
-  enemy_ghoul: { x: 610, y: 1259, w: 148, h: 117, anchorX: 0.5, anchorY: 0.58, flash: { x: 760, y: 1259, w: 148, h: 117 } },
-  enemy_charger: { x: 898, y: 796, w: 156, h: 153, anchorX: 0.5, anchorY: 0.58, flash: { x: 1056, y: 796, w: 156, h: 153 } },
-  enemy_vampire: { x: 304, y: 955, w: 140, h: 152, anchorX: 0.5, anchorY: 0.56, flash: { x: 446, y: 955, w: 140, h: 152 } },
-  enemy_sentinel: { x: 214, y: 796, w: 128, h: 156, anchorX: 0.5, anchorY: 0.58, flash: { x: 344, y: 796, w: 128, h: 156 } },
-  enemy_plague: { x: 2, y: 955, w: 149, h: 152, anchorX: 0.5, anchorY: 0.58, flash: { x: 153, y: 955, w: 149, h: 152 } },
-  boss_frank_idle: { x: 286, y: 2, w: 245, h: 260, anchorX: 0.5, anchorY: 0.58, flash: { x: 533, y: 2, w: 245, h: 260 } },
-  boss_frank_windup: { x: 780, y: 2, w: 216, h: 260, anchorX: 0.5, anchorY: 0.58, flash: { x: 998, y: 2, w: 216, h: 260 } },
-  boss_frank_slam: { x: 526, y: 331, w: 260, h: 239, anchorX: 0.5, anchorY: 0.58, flash: { x: 788, y: 331, w: 260, h: 239 } },
-  boss_frank_rage: { x: 2, y: 331, w: 260, h: 241, anchorX: 0.5, anchorY: 0.58, flash: { x: 264, y: 331, w: 260, h: 241 } },
-  prop_tree: { x: 1050, y: 331, w: 209, h: 220, anchorX: 0.5, anchorY: 0.78 },
-  prop_cottage: { x: 2, y: 574, w: 199, h: 220, anchorX: 0.5, anchorY: 0.76 },
+  hero_knight_idle: { x: 1452, y: 936, w: 112, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 1566, y: 936, w: 112, h: 148 } },
+  hero_knight_dash: { x: 2, y: 1090, w: 148, h: 146, anchorX: 0.5, anchorY: 0.56, flash: { x: 152, y: 1090, w: 148, h: 146 } },
+  weapon_greatsword: { x: 1882, y: 1238, w: 136, h: 42, anchorX: 0.22, anchorY: 0.5 },
+  offhand_shield: { x: 906, y: 1090, w: 94, h: 136, anchorX: 0.5, anchorY: 0.5 },
+  hero_knight_idle_left: { x: 1680, y: 936, w: 112, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 1794, y: 936, w: 112, h: 148 } },
+  hero_knight_dash_left: { x: 1002, y: 1090, w: 148, h: 135, anchorX: 0.5, anchorY: 0.56, flash: { x: 1152, y: 1090, w: 148, h: 135 } },
+  mount_horse_1: { x: 1514, y: 1090, w: 186, h: 127, anchorX: 0.5, anchorY: 0.58, flash: { x: 1702, y: 1090, w: 186, h: 127 } },
+  mount_horse_2: { x: 378, y: 1238, w: 186, h: 117, anchorX: 0.5, anchorY: 0.58, flash: { x: 566, y: 1238, w: 186, h: 117 } },
+  mount_mounted_1: { x: 236, y: 565, w: 194, h: 194, anchorX: 0.5, anchorY: 0.58, flash: { x: 432, y: 565, w: 194, h: 194 } },
+  mount_mounted_2: { x: 286, y: 936, w: 194, h: 150, anchorX: 0.5, anchorY: 0.58, flash: { x: 482, y: 936, w: 194, h: 150 } },
+  mount_horse_1_left: { x: 2, y: 1238, w: 186, h: 127, anchorX: 0.5, anchorY: 0.58, flash: { x: 190, y: 1238, w: 186, h: 127 } },
+  mount_horse_2_left: { x: 1354, y: 1238, w: 186, h: 116, anchorX: 0.5, anchorY: 0.58, flash: { x: 1542, y: 1238, w: 186, h: 116 } },
+  mount_mounted_1_left: { x: 628, y: 565, w: 194, h: 193, anchorX: 0.5, anchorY: 0.58, flash: { x: 824, y: 565, w: 194, h: 193 } },
+  mount_mounted_2_left: { x: 302, y: 1090, w: 194, h: 144, anchorX: 0.5, anchorY: 0.58, flash: { x: 498, y: 1090, w: 194, h: 144 } },
+  enemy_zombie: { x: 916, y: 936, w: 132, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 1050, y: 936, w: 132, h: 148 } },
+  enemy_ghoul: { x: 754, y: 1238, w: 148, h: 117, anchorX: 0.5, anchorY: 0.58, flash: { x: 904, y: 1238, w: 148, h: 117 } },
+  enemy_charger: { x: 426, y: 779, w: 156, h: 153, anchorX: 0.5, anchorY: 0.58, flash: { x: 584, y: 779, w: 156, h: 153 } },
+  enemy_vampire: { x: 1662, y: 779, w: 140, h: 152, anchorX: 0.5, anchorY: 0.56, flash: { x: 1804, y: 779, w: 140, h: 152 } },
+  enemy_sentinel_left: { x: 1704, y: 565, w: 128, h: 156, anchorX: 0.5, anchorY: 0.58, flash: { x: 1834, y: 565, w: 128, h: 156 } },
+  enemy_plague: { x: 1058, y: 779, w: 149, h: 152, anchorX: 0.5, anchorY: 0.58, flash: { x: 1209, y: 779, w: 149, h: 152 } },
+  enemy_zombie_left: { x: 1184, y: 936, w: 132, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 1318, y: 936, w: 132, h: 148 } },
+  enemy_ghoul_left: { x: 1054, y: 1238, w: 148, h: 117, anchorX: 0.5, anchorY: 0.58, flash: { x: 1204, y: 1238, w: 148, h: 117 } },
+  enemy_charger_left: { x: 742, y: 779, w: 156, h: 153, anchorX: 0.5, anchorY: 0.58, flash: { x: 900, y: 779, w: 156, h: 153 } },
+  enemy_vampire_left: { x: 2, y: 936, w: 140, h: 152, anchorX: 0.5, anchorY: 0.56, flash: { x: 144, y: 936, w: 140, h: 152 } },
+  enemy_sentinel: { x: 1444, y: 565, w: 128, h: 156, anchorX: 0.5, anchorY: 0.58, flash: { x: 1574, y: 565, w: 128, h: 156 } },
+  enemy_plague_left: { x: 1360, y: 779, w: 149, h: 152, anchorX: 0.5, anchorY: 0.58, flash: { x: 1511, y: 779, w: 149, h: 152 } },
+  boss_frank_idle: { x: 732, y: 2, w: 219, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 953, y: 2, w: 219, h: 232 } },
+  boss_frank_windup: { x: 1614, y: 2, w: 193, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 1809, y: 2, w: 193, h: 232 } },
+  boss_frank_slam: { x: 1262, y: 331, w: 232, h: 214, anchorX: 0.5, anchorY: 0.58, flash: { x: 1496, y: 331, w: 232, h: 214 } },
+  boss_frank_rage: { x: 794, y: 331, w: 232, h: 215, anchorX: 0.5, anchorY: 0.58, flash: { x: 1028, y: 331, w: 232, h: 215 } },
+  boss_frank_idle_left: { x: 1174, y: 2, w: 218, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 1394, y: 2, w: 218, h: 232 } },
+  boss_frank_windup_left: { x: 2, y: 331, w: 188, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 192, y: 331, w: 188, h: 232 } },
+  boss_frank_slam_left: { x: 1730, y: 331, w: 232, h: 212, anchorX: 0.5, anchorY: 0.58, flash: { x: 2, y: 565, w: 232, h: 212 } },
+  boss_frank_rage_left: { x: 286, y: 2, w: 221, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 509, y: 2, w: 221, h: 232 } },
+  prop_tree: { x: 382, y: 331, w: 209, h: 220, anchorX: 0.5, anchorY: 0.78 },
+  prop_cottage: { x: 593, y: 331, w: 199, h: 220, anchorX: 0.5, anchorY: 0.76 },
   prop_castle: { x: 2, y: 2, w: 282, h: 327, anchorX: 0.5, anchorY: 0.74 },
-  prop_barricade: { x: 910, y: 1259, w: 150, h: 109, anchorX: 0.5, anchorY: 0.62 },
-  prop_well: { x: 588, y: 955, w: 137, h: 150, anchorX: 0.5, anchorY: 0.72 },
-  prop_barrel: { x: 727, y: 955, w: 97, h: 150, anchorX: 0.5, anchorY: 0.72 },
-  vfx_cleave: { x: 474, y: 796, w: 210, h: 155, anchorX: 0.45, anchorY: 0.5 },
-  vfx_shockwave: { x: 686, y: 796, w: 210, h: 154, anchorX: 0.5, anchorY: 0.5 },
-  vfx_lightning_burst: { x: 416, y: 1109, w: 210, h: 138, anchorX: 0.5, anchorY: 0.5 },
-  vfx_orbitals: { x: 1051, y: 574, w: 210, h: 160, anchorX: 0.5, anchorY: 0.5 },
-  vfx_ram_cone: { x: 2, y: 1259, w: 210, h: 133, anchorX: 0.42, anchorY: 0.5 },
-  vfx_danger_orb: { x: 2, y: 796, w: 210, h: 157, anchorX: 0.5, anchorY: 0.5 },
+  prop_barricade: { x: 1730, y: 1238, w: 150, h: 109, anchorX: 0.5, anchorY: 0.62 },
+  prop_well: { x: 678, y: 936, w: 137, h: 150, anchorX: 0.5, anchorY: 0.72 },
+  prop_barrel: { x: 817, y: 936, w: 97, h: 150, anchorX: 0.5, anchorY: 0.72 },
+  vfx_cleave: { x: 2, y: 779, w: 210, h: 155, anchorX: 0.45, anchorY: 0.5 },
+  vfx_shockwave: { x: 214, y: 779, w: 210, h: 154, anchorX: 0.5, anchorY: 0.5 },
+  vfx_lightning_burst: { x: 694, y: 1090, w: 210, h: 138, anchorX: 0.5, anchorY: 0.5 },
+  vfx_orbitals: { x: 1020, y: 565, w: 210, h: 160, anchorX: 0.5, anchorY: 0.5 },
+  vfx_ram_cone: { x: 1302, y: 1090, w: 210, h: 133, anchorX: 0.42, anchorY: 0.5 },
+  vfx_danger_orb: { x: 1232, y: 565, w: 210, h: 157, anchorX: 0.5, anchorY: 0.5 },
+};
+
+/** Canonical right-facing base sprite key -> authentic left-facing sprite key (zero mirror hacks). */
+export const LEFT_SPRITE_MAP: Readonly<Partial<Record<MedievalSpriteKey, MedievalSpriteKey>>> = {
+  hero_knight_idle: 'hero_knight_idle_left',
+  hero_knight_dash: 'hero_knight_dash_left',
+  mount_horse_1: 'mount_horse_1_left',
+  mount_horse_2: 'mount_horse_2_left',
+  mount_mounted_1: 'mount_mounted_1_left',
+  mount_mounted_2: 'mount_mounted_2_left',
+  enemy_zombie: 'enemy_zombie_left',
+  enemy_ghoul: 'enemy_ghoul_left',
+  enemy_charger: 'enemy_charger_left',
+  enemy_vampire: 'enemy_vampire_left',
+  enemy_plague: 'enemy_plague_left',
+  enemy_sentinel: 'enemy_sentinel_left',
+  boss_frank_idle: 'boss_frank_idle_left',
+  boss_frank_windup: 'boss_frank_windup_left',
+  boss_frank_slam: 'boss_frank_slam_left',
+  boss_frank_rage: 'boss_frank_rage_left',
 };

@@ -1,4 +1,4 @@
-import type { BuildTag, EnemyRole, GearSlot } from '@data/schemas';
+import type { BuildTag, CampStationKind, EnemyRole, GearSlot } from '@data/schemas';
 import type { LoopMetrics } from '@engine/GameLoop';
 import type { InputDeviceType } from '@input/types';
 import { createDefaultSave, type SaveState, type VisualSettings } from '@sim/meta/SaveSchema';
@@ -76,6 +76,8 @@ export interface UiSnapshot {
   earlyExtractionRemainingSec: number;
   extractionProgress: number;
   bossDefeated: boolean;
+  activeCampStation: CampStationKind | null;
+  campGateProgress: number;
   player: UiPlayerSnapshot;
   boss: UiBossSnapshot;
   draftOptions: readonly DraftOption[];
@@ -143,6 +145,8 @@ function createInitialSnapshot(initialSave: SaveState = createDefaultSave()): Ui
     earlyExtractionRemainingSec: 0,
     extractionProgress: 0,
     bossDefeated: false,
+    activeCampStation: null,
+    campGateProgress: 0,
     player: {
       hp: 100,
       maxHp: 100,
@@ -238,6 +242,7 @@ export class UiBridge {
   private lastLevel = 1;
   private lastBossActive = false;
   private lastExtractionOpen = false;
+  private lastCampStation: CampStationKind | null = null;
   private lastDebugOpen = false;
   private lastDeviceType: InputDeviceType = 'kbm';
 
@@ -296,11 +301,12 @@ export class UiBridge {
       world.player.level !== this.lastLevel ||
       world.boss.active !== this.lastBossActive ||
       world.extractionOpen !== this.lastExtractionOpen ||
+      world.activeCampStation !== this.lastCampStation ||
       debugOpen !== this.lastDebugOpen ||
       deviceType !== this.lastDeviceType;
 
     if (!structuralChange) {
-      if (world.phase !== 'running' && !debugOpen) {
+      if (world.phase !== 'running' && world.phase !== 'hub' && !debugOpen) {
         return false;
       }
       if (now - this.lastPublishMs < UiBridge.MIN_INTERVAL_MS) {
@@ -315,6 +321,7 @@ export class UiBridge {
     this.lastLevel = world.player.level;
     this.lastBossActive = world.boss.active;
     this.lastExtractionOpen = world.extractionOpen;
+    this.lastCampStation = world.activeCampStation;
     this.lastDebugOpen = debugOpen;
     this.lastDeviceType = deviceType;
 
@@ -348,6 +355,8 @@ export class UiBridge {
       earlyExtractionRemainingSec: world.earlyExtractionRemainingSec,
       extractionProgress,
       bossDefeated: world.bossDefeated,
+      activeCampStation: world.activeCampStation,
+      campGateProgress: world.campGateProgress,
       player: {
         hp: p.hp,
         maxHp: p.maxHp,

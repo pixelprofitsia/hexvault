@@ -1610,6 +1610,342 @@
 }
 
 /* ==========================================================================
+   WALKABLE HALLS OF TORMENT CAMP HUD & STATION DRAWERS (v0.5.0-camp)
+   ========================================================================== */
+
+.hv-camp-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.hv-camp-topbar {
+  position: absolute;
+  top: var(--hv-safe-top);
+  left: var(--hv-safe-left);
+  right: var(--hv-safe-right);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.hv-camp-cluster {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: auto;
+  flex-wrap: wrap;
+}
+
+.hv-camp-logo {
+  background: var(--hv-gold);
+  color: var(--hv-ink);
+  border: 3.5px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  transform: skewX(-6deg);
+  padding: 4px 13px;
+  font-family: var(--hv-font-display);
+  font-size: 19px;
+  letter-spacing: 0.08em;
+}
+
+.hv-camp-pill {
+  padding: 4px 10px;
+  font-size: 13px;
+  border-width: 2.5px;
+  box-shadow: 3px 3px 0 var(--hv-ink);
+}
+
+.hv-camp-quick-btn {
+  min-height: 36px;
+  padding: 5px 11px;
+  background: rgba(27, 26, 46, 0.92);
+}
+
+.hv-camp-play-btn {
+  min-height: 38px;
+  padding: 5px 14px;
+  font-size: 13.5px;
+}
+
+.hv-camp-hint {
+  position: fixed;
+  top: calc(var(--hv-safe-top) + 48px);
+  left: 50%;
+  transform: translateX(-50%) skewX(-5deg);
+  background: rgba(11, 10, 20, 0.78);
+  border: 2px solid rgba(0, 240, 255, 0.55);
+  box-shadow: 3px 3px 0 var(--hv-ink);
+  padding: 4px 13px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #e4e2f8;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 22;
+}
+
+.hv-camp-prompt-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: max(22px, calc(env(safe-area-inset-bottom) + 14px));
+  transform: translateX(-50%);
+  pointer-events: auto;
+  z-index: 30;
+}
+
+.hv-camp-prompt {
+  appearance: none;
+  background: rgba(27, 26, 46, 0.96);
+  border: 3.5px solid var(--hv-gold);
+  box-shadow: 0 0 18px rgba(255, 230, 0, 0.4), 5px 5px 0 var(--hv-ink);
+  transform: skewX(-6deg);
+  padding: 10px 20px;
+  cursor: pointer;
+  color: var(--hv-paper);
+  min-height: 46px;
+  touch-action: manipulation;
+  animation: hv-camp-prompt-pop 180ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+
+.hv-camp-prompt:hover {
+  filter: brightness(1.1);
+}
+
+.hv-camp-prompt--armory {
+  border-color: var(--hv-gold);
+}
+
+.hv-camp-prompt--stables {
+  border-color: var(--hv-cyan);
+  box-shadow: 0 0 18px rgba(0, 240, 255, 0.38), 5px 5px 0 var(--hv-ink);
+}
+
+.hv-camp-prompt--deeds {
+  border-color: var(--hv-violet);
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.4), 5px 5px 0 var(--hv-ink);
+}
+
+.hv-camp-prompt-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.hv-camp-key {
+  background: var(--hv-gold);
+  color: var(--hv-ink);
+  border: 2px solid var(--hv-ink);
+  padding: 1px 8px;
+  font-family: var(--hv-font-display);
+  font-size: 14px;
+}
+
+.hv-camp-upgrade-tag {
+  background: var(--hv-gold);
+  color: var(--hv-ink);
+  border: 2px solid var(--hv-ink);
+  padding: 2px 7px;
+  font-family: var(--hv-font-display);
+  font-size: 11px;
+}
+
+.hv-camp-gate-card {
+  background: rgba(14, 34, 24, 0.96);
+  border: 3.5px solid var(--hv-emerald);
+  box-shadow: 0 0 22px rgba(0, 245, 160, 0.5), 5px 5px 0 var(--hv-ink);
+  transform: skewX(-5deg);
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  animation: hv-camp-prompt-pop 180ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+
+.hv-camp-gate-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 210px;
+}
+
+.hv-camp-gate-track {
+  height: 11px;
+  background: var(--hv-ink);
+  border: 2px solid var(--hv-emerald);
+  overflow: hidden;
+}
+
+.hv-camp-gate-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #00f5a0 0%, #ffe600 100%);
+  transition: width 70ms linear;
+}
+
+.hv-touch-actions--camp {
+  width: 170px;
+  height: 185px;
+}
+
+/* Sleek Camp Station Drawer Modal */
+.hv-camp-drawer-backdrop {
+  background: rgba(11, 10, 20, 0.68);
+  z-index: 45;
+}
+
+.hv-camp-drawer {
+  position: relative;
+  z-index: 2;
+  width: min(960px, 100%);
+  max-height: calc(100dvh - 20px);
+  margin: auto 0;
+  background: radial-gradient(circle at 20% 15%, #242241 0%, #151427 65%, #0f0e1c 100%);
+  border: 4px solid var(--hv-ink);
+  box-shadow: 8px 8px 0 var(--hv-ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: hv-card-pop 170ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+
+.hv-camp-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  background: rgba(11, 10, 20, 0.72);
+  border-bottom: 3px solid var(--hv-ink);
+  flex-shrink: 0;
+}
+
+.hv-camp-drawer-tabs,
+.hv-camp-drawer-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.hv-camp-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hv-armory-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hv-armory-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.hv-stables-grid {
+  display: grid;
+  grid-template-columns: minmax(250px, 340px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.hv-stables-stage {
+  background: var(--hv-surface-1);
+  border: 3.5px solid var(--hv-ink);
+  box-shadow: 5px 5px 0 var(--hv-ink);
+  padding: 10px;
+}
+
+.hv-stables-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hv-class-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.hv-class-card {
+  appearance: none;
+  text-align: left;
+  background: var(--hv-surface-1);
+  border: 3px solid var(--hv-ink);
+  box-shadow: 4px 4px 0 var(--hv-ink);
+  padding: 9px 11px;
+  cursor: pointer;
+  color: var(--hv-paper);
+  touch-action: manipulation;
+  transition: transform 90ms ease, border-color 90ms ease;
+}
+
+.hv-class-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--hv-cyan);
+}
+
+.hv-class-card--active {
+  border-color: var(--hv-gold);
+  background: var(--hv-surface-2);
+  box-shadow: 0 0 12px rgba(255, 230, 0, 0.3), 4px 4px 0 var(--hv-ink);
+}
+
+.hv-class-card--locked {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.hv-record-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.hv-record-cell {
+  background: var(--hv-surface-0);
+  border: 2px solid var(--hv-ink);
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 10.5px;
+  color: var(--hv-muted);
+  font-weight: 800;
+}
+
+.hv-record-cell strong {
+  font-family: var(--hv-font-display);
+  font-size: 17px;
+  color: var(--hv-paper);
+}
+
+@keyframes hv-camp-prompt-pop {
+  0% {
+    opacity: 0;
+    transform: skewX(-6deg) translateY(12px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: skewX(-6deg) translateY(0) scale(1);
+  }
+}
+
+/* ==========================================================================
    SAFEHOUSE HUB SCREEN (4 Tabs + Animated Comic Paper-Doll)
    ========================================================================== */
 
@@ -2446,6 +2782,9 @@
 [data-reduced-flash='true'] .hv-objective-pill--extract,
 [data-reduced-flash='true'] .hv-objective-pill--win,
 [data-reduced-flash='true'] .hv-upgrade-pip,
+[data-reduced-flash='true'] .hv-camp-prompt,
+[data-reduced-flash='true'] .hv-camp-gate-card,
+[data-reduced-flash='true'] .hv-camp-drawer,
 [data-reduced-flash='true'] .hv-satchel--pulse,
 [data-reduced-flash='true'] .hv-draft-card,
 [data-reduced-flash='true'] .hv-min-card,
@@ -2467,6 +2806,93 @@
 
   .hv-label-short {
     display: inline;
+  }
+
+  .hv-camp-topbar {
+    gap: 5px;
+  }
+
+  .hv-camp-logo {
+    font-size: 15px;
+    padding: 3px 9px;
+    border-width: 2.5px;
+  }
+
+  .hv-camp-pill {
+    padding: 3px 7px;
+    font-size: 11.5px;
+  }
+
+  .hv-camp-quick-btn,
+  .hv-camp-play-btn {
+    min-height: 34px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .hv-camp-hint {
+    top: calc(var(--hv-safe-top) + 40px);
+    font-size: 10.5px;
+    padding: 3px 9px;
+  }
+
+  .hv-camp-prompt-wrap {
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .hv-camp-prompt {
+    padding: 7px 14px;
+    min-height: 40px;
+  }
+
+  .hv-camp-gate-card {
+    padding: 7px 11px;
+    gap: 10px;
+  }
+
+  .hv-camp-gate-inner {
+    min-width: 160px;
+  }
+
+  .hv-camp-drawer {
+    max-height: calc(100dvh - 12px);
+    border-width: 3px;
+  }
+
+  .hv-camp-drawer-head {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .hv-camp-drawer-body {
+    padding: 8px 10px;
+  }
+
+  .hv-armory-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .hv-stables-grid {
+    grid-template-columns: minmax(195px, 34%) minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .hv-stables-stage {
+    padding: 7px;
+  }
+
+  .hv-class-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .hv-class-card {
+    padding: 6px 7px;
+  }
+
+  .hv-record-cell strong {
+    font-size: 14px;
   }
 
   .hv-hub {
@@ -2845,6 +3271,8 @@
     gap: 10px;
   }
 
+  .hv-armory-cards,
+  .hv-stables-grid,
   .hv-loadout-grid,
   .hv-summary-grid,
   .hv-hub-cards-grid,

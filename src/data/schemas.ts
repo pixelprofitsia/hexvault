@@ -355,6 +355,20 @@ export interface MapZoneDef {
   spawnPoints: readonly { x: number; y: number }[];
 }
 
+export type CampStationKind = 'armory' | 'stables' | 'deeds' | 'raid_gate';
+
+export interface CampStationDef {
+  id: string;
+  kind: CampStationKind;
+  x: number;
+  y: number;
+  radius: number;
+  label: string;
+  subtitle: string;
+  accentColor: string;
+  propSprite?: string;
+}
+
 export interface LevelMapDef {
   id: string;
   name: string;
@@ -364,6 +378,8 @@ export interface LevelMapDef {
   perimeterInset: number;
   playerSpawn: { x: number; y: number };
   bossId: string;
+  isCamp?: boolean;
+  campStations?: readonly CampStationDef[];
   zones: readonly MapZoneDef[];
   obstacles: readonly MapObstacle[];
   interactables: readonly MapInteractable[];

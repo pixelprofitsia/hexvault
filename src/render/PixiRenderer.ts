@@ -15,7 +15,7 @@ import {
 import type { TouchAimPreview } from '@input/types';
 import { createDefaultSettings, type VisualSettings } from '@sim/meta/SaveSchema';
 import type { BossState, EnemyState, ISimWorld, ProjectileState } from '@sim/types';
-import { Application, Assets, Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Application, Assets, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { ATLAS_URL, type MedievalSpriteKey } from './atlasFrames';
 import { CapeRibbonRenderer } from './CapeRibbonRenderer';
 import { DiegeticHudRenderer } from './DiegeticHudRenderer';
@@ -112,6 +112,20 @@ export class PixiRenderer {
   private readonly friendlyProjPool = createSpritePool(320);
   private readonly enemyProjPool = createSpritePool(200);
   private readonly mapPropSprites: Sprite[] = [];
+
+  // Living Halls-of-Torment Campfire Sanctuary props & cached world labels (zero per-frame allocs!)
+  private readonly campLabelContainer = new Container();
+  private readonly campStationLabels: { kind: string; text: Text; baseY: number }[] = [];
+  private campFireGraphics: Graphics | null = null;
+  private campHorseSprite: Sprite | null = null;
+  private campArmorySwordSprite: Sprite | null = null;
+  private campArmoryShieldSprite: Sprite | null = null;
+
+  // Smooth per-entity facing hysteresis (eliminates jitter on vertical movement; positive scale.x always!)
+  private heroFacingLeft = false;
+  private bossFacingLeft = false;
+  private readonly enemyFacingLeft = new Uint8Array(2048);
+  private readonly enemyFacingIds = new Int32Array(2048);
 
   // Hero & Boss dedicated sprites (inside ySortedLayer)
   private heroShadowSprite: Sprite | null = null;
@@ -300,6 +314,7 @@ export class PixiRenderer {
     // Layer 7: Enemy `vfx_danger_orb` & Lethal Boss Shockwaves/Cross-Beams (ALWAYS TOP!) + Damage Numbers & Callouts
     this.worldContainer.addChild(this.telegraphRenderer.lethalTopLayer);
     this.worldContainer.addChild(this.enemyProjPool.container);
+    this.worldContainer.addChild(this.campLabelContainer);
     this.worldContainer.addChild(this.hudRenderer.worldOverlayContainer);
 
     // Screen-Space Overlays
@@ -363,6 +378,36 @@ export class PixiRenderer {
       sp.destroy();
     }
     this.mapPropSprites.length = 0;
+    this.clearCampDecor();
+  }
+
+  private clearCampDecor(): void {
+    if (this.campFireGraphics) {
+      this.ySortedLayer.removeChild(this.campFireGraphics);
+      this.campFireGraphics.destroy();
+      this.campFireGraphics = null;
+    }
+    if (this.campHorseSprite) {
+      this.ySortedLayer.removeChild(this.campHorseSprite);
+      this.campHorseSprite.destroy();
+      this.campHorseSprite = null;
+    }
+    if (this.campArmorySwordSprite) {
+      this.ySortedLayer.removeChild(this.campArmorySwordSprite);
+      this.campArmorySwordSprite.destroy();
+      this.campArmorySwordSprite = null;
+    }
+    if (this.campArmoryShieldSprite) {
+      this.ySortedLayer.removeChild(this.campArmoryShieldSprite);
+      this.campArmoryShieldSprite.destroy();
+      this.campArmoryShieldSprite = null;
+    }
+    for (let i = 0; i < this.campStationLabels.length; i++) {
+      const item = this.campStationLabels[i]!;
+      this.campLabelContainer.removeChild(item.text);
+      item.text.destroy();
+    }
+    this.campStationLabels.length = 0;
   }
 
   /**
@@ -494,47 +539,76 @@ export class PixiRenderer {
         .stroke({ width: 1.4, color: 0x203528, alpha: 0.48 });
     }
 
-    // 6. Projected Isometric Cobblestone Castle Crossroads + Diamond Paving Slabs!
+    // 6. Projected Isometric Cobblestone Roads (Camp Sanctuary paths vs Ashwood Citadel crossroads)
     const cx = map.playerSpawn.x;
     const cy = map.playerSpawn.y;
     const castleObs = map.obstacles.find((o) => o.propSprite === 'prop_castle');
-    const northTargetX = castleObs ? castleObs.x : cx;
-    const northTargetY = castleObs ? castleObs.y + (castleObs.height ?? 180) * 0.55 : y0 + 240;
 
-    this.drawIsoCobblestoneRoad(g, cx, cy, northTargetX, northTargetY, 108);
-    this.drawIsoCobblestoneRoad(g, cx, cy, x0 + 240, cy, 86);
-    this.drawIsoCobblestoneRoad(g, cx, cy, x1 - 240, cy, 82);
-    this.drawIsoCobblestoneRoad(g, cx, cy, cx, y1 - 220, 86);
+    if (map.isCamp) {
+      const fireX = 700;
+      const fireY = 580;
+      const northTargetX = castleObs ? castleObs.x : 700;
+      const northTargetY = castleObs ? castleObs.y + (castleObs.height ?? 120) * 0.72 : 345;
+      // Cozy cobblestone sanctuary paths radiating from central Campfire to all 4 stations
+      this.drawIsoCobblestoneRoad(g, fireX, fireY, northTargetX, northTargetY, 96);
+      this.drawIsoCobblestoneRoad(g, fireX, fireY, 430, 610, 72);
+      this.drawIsoCobblestoneRoad(g, fireX, fireY, 975, 570, 72);
+      this.drawIsoCobblestoneRoad(g, fireX, fireY, 460, 860, 64);
 
-    // Central 2:1 Elliptical Runic Stone Rift Plaza
-    const icx = worldToIsoX(cx, cy);
-    const icy = worldToIsoY(cx, cy);
-    const prx = 205 * ISO_ELLIPSE_RX;
-    const pry = 205 * ISO_ELLIPSE_RY;
-    g.ellipse(icx, icy, prx, pry)
-      .fill({ color: COMIC_PALETTE.cobbleBaseNum, alpha: 0.92 })
-      .stroke({ width: 4, color: COMIC_PALETTE.inkNum, alpha: 0.85 });
-    g.ellipse(icx, icy, prx - 9, pry - 5).stroke({
-      width: 2.4,
-      color: COMIC_PALETTE.cobbleRimNum,
-      alpha: 0.72,
-    });
-    g.ellipse(icx, icy, 146 * ISO_ELLIPSE_RX, 146 * ISO_ELLIPSE_RY).stroke({
-      width: 2,
-      color: COMIC_PALETTE.cobbleRimNum,
-      alpha: 0.48,
-    });
-    for (let s = 0; s < 16; s++) {
-      const a = (s * Math.PI) / 8;
-      const cos = Math.cos(a);
-      const sin = Math.sin(a);
-      g.moveTo(worldToIsoX(cx + cos * 148, cy + sin * 148), worldToIsoY(cx + cos * 148, cy + sin * 148))
-        .lineTo(worldToIsoX(cx + cos * 200, cy + sin * 200), worldToIsoY(cx + cos * 200, cy + sin * 200))
-        .stroke({ width: 2, color: COMIC_PALETTE.inkNum, alpha: 0.42 });
+      // Cozy Campfire Hearth Stone Ring
+      const ifx = worldToIsoX(fireX, fireY);
+      const ify = worldToIsoY(fireX, fireY);
+      const hrx = 148 * ISO_ELLIPSE_RX;
+      const hry = 148 * ISO_ELLIPSE_RY;
+      g.ellipse(ifx, ify, hrx, hry)
+        .fill({ color: COMIC_PALETTE.cobbleBaseNum, alpha: 0.78 })
+        .stroke({ width: 3.5, color: COMIC_PALETTE.inkNum, alpha: 0.78 });
+      g.ellipse(ifx, ify, hrx - 8, hry - 4).stroke({
+        width: 2,
+        color: COMIC_PALETTE.cobbleRimNum,
+        alpha: 0.58,
+      });
+
+      this.drawIsoMeadowFoliage(g, x0, y0, x1, y1, fireX, fireY);
+    } else {
+      const northTargetX = castleObs ? castleObs.x : cx;
+      const northTargetY = castleObs ? castleObs.y + (castleObs.height ?? 180) * 0.55 : y0 + 240;
+
+      this.drawIsoCobblestoneRoad(g, cx, cy, northTargetX, northTargetY, 108);
+      this.drawIsoCobblestoneRoad(g, cx, cy, x0 + 240, cy, 86);
+      this.drawIsoCobblestoneRoad(g, cx, cy, x1 - 240, cy, 82);
+      this.drawIsoCobblestoneRoad(g, cx, cy, cx, y1 - 220, 86);
+
+      // Central 2:1 Elliptical Runic Stone Rift Plaza
+      const icx = worldToIsoX(cx, cy);
+      const icy = worldToIsoY(cx, cy);
+      const prx = 205 * ISO_ELLIPSE_RX;
+      const pry = 205 * ISO_ELLIPSE_RY;
+      g.ellipse(icx, icy, prx, pry)
+        .fill({ color: COMIC_PALETTE.cobbleBaseNum, alpha: 0.92 })
+        .stroke({ width: 4, color: COMIC_PALETTE.inkNum, alpha: 0.85 });
+      g.ellipse(icx, icy, prx - 9, pry - 5).stroke({
+        width: 2.4,
+        color: COMIC_PALETTE.cobbleRimNum,
+        alpha: 0.72,
+      });
+      g.ellipse(icx, icy, 146 * ISO_ELLIPSE_RX, 146 * ISO_ELLIPSE_RY).stroke({
+        width: 2,
+        color: COMIC_PALETTE.cobbleRimNum,
+        alpha: 0.48,
+      });
+      for (let s = 0; s < 16; s++) {
+        const a = (s * Math.PI) / 8;
+        const cos = Math.cos(a);
+        const sin = Math.sin(a);
+        g.moveTo(worldToIsoX(cx + cos * 148, cy + sin * 148), worldToIsoY(cx + cos * 148, cy + sin * 148))
+          .lineTo(worldToIsoX(cx + cos * 200, cy + sin * 200), worldToIsoY(cx + cos * 200, cy + sin * 200))
+          .stroke({ width: 2, color: COMIC_PALETTE.inkNum, alpha: 0.42 });
+      }
+
+      // 7. Isometric Stylized Grass Tufts & Tiny Wildflowers
+      this.drawIsoMeadowFoliage(g, x0, y0, x1, y1, cx, cy);
     }
-
-    // 7. Isometric Stylized Grass Tufts & Tiny Wildflowers
-    this.drawIsoMeadowFoliage(g, x0, y0, x1, y1, cx, cy);
 
     // Inner diamond perimeter rim
     const padIn = 12;
@@ -562,7 +636,7 @@ export class PixiRenderer {
       }
     }
 
-    // 9. Static 2.5D Wishing-Well on RISK_SHRINE
+    // 9. Static 2.5D Wishing-Well on RISK_SHRINE (Ashwood Citadel)
     if (useMedieval) {
       const wellTex = this.registry.getMedievalTexture('prop_well');
       if (wellTex) {
@@ -579,6 +653,247 @@ export class PixiRenderer {
           this.mapPropSprites.push(sp);
         }
       }
+    }
+
+    // 10. Living Halls-of-Torment Campfire Sanctuary props & station labels (created ONCE per Camp load!)
+    if (map.isCamp) {
+      this.buildCampSanctuaryProps(g, map, useMedieval);
+    }
+  }
+
+  private buildCampSanctuaryProps(ground: Graphics, map: LevelMapDef, useMedieval: boolean): void {
+    // a. Central Crackling Campfire at (700, 580) — depth-sorted inside ySortedLayer!
+    const fireG = new Graphics();
+    fireG.zIndex = isoDepth(700, 580);
+    this.ySortedLayer.addChild(fireG);
+    this.campFireGraphics = fireG;
+
+    // b. East Stables Live Breathing Armored Warhorse at (1035, 515) facing left toward Campfire
+    const hIx = worldToIsoX(1035, 515);
+    const hIy = worldToIsoY(1035, 515);
+    ground
+      .ellipse(hIx + 4, hIy + 5, 48 * ISO_ELLIPSE_RX, 48 * ISO_ELLIPSE_RY)
+      .fill({ color: 0x070d09, alpha: 0.52 });
+    if (useMedieval) {
+      const horseTex = this.registry.getMedievalTexture('mount_horse_1', true);
+      if (horseTex) {
+        const sp = new Sprite(horseTex);
+        sp.anchor.set(0.5, 0.76);
+        const sc = 102 / 186;
+        sp.scale.set(sc, sc);
+        sp.position.set(hIx, hIy + 8);
+        sp.zIndex = isoDepth(1035, 515);
+        this.ySortedLayer.addChild(sp);
+        this.campHorseSprite = sp;
+      }
+    }
+
+    // c. West Armory Weapon & Shield Display Rack at (405, 575)
+    const aIx = worldToIsoX(405, 575);
+    const aIy = worldToIsoY(405, 575);
+    ground
+      .ellipse(aIx + 2, aIy + 4, 28 * ISO_ELLIPSE_RX, 28 * ISO_ELLIPSE_RY)
+      .fill({ color: 0x070d09, alpha: 0.5 });
+    if (useMedieval) {
+      const shieldTex = this.registry.getMedievalTexture('offhand_shield');
+      const swordTex = this.registry.getMedievalTexture('weapon_greatsword');
+      if (shieldTex) {
+        const sh = new Sprite(shieldTex);
+        sh.anchor.set(0.5, 0.8);
+        const sc = 46 / Math.max(1, shieldTex.height);
+        sh.scale.set(sc, sc);
+        sh.position.set(aIx - 14, aIy + 4);
+        sh.rotation = -0.14;
+        sh.zIndex = isoDepth(405, 575);
+        this.ySortedLayer.addChild(sh);
+        this.campArmoryShieldSprite = sh;
+      }
+      if (swordTex) {
+        const sw = new Sprite(swordTex);
+        sw.anchor.set(0.22, 0.5);
+        const sc = 56 / Math.max(1, swordTex.width);
+        sw.scale.set(sc, sc);
+        sw.position.set(aIx + 14, aIy + 4);
+        sw.rotation = -Math.PI * 0.42;
+        sw.zIndex = isoDepth(405, 575) + 1;
+        this.ySortedLayer.addChild(sw);
+        this.campArmorySwordSprite = sw;
+      }
+    }
+
+    // d. Station props (e.g., Deeds `prop_well`) + Cached Floating World Station Labels (zero runtime GC!)
+    const stations = map.campStations ?? [];
+    for (let i = 0; i < stations.length; i++) {
+      const st = stations[i]!;
+      const stIx = worldToIsoX(st.x, st.y);
+      const stIy = worldToIsoY(st.x, st.y);
+
+      if (useMedieval && st.propSprite && this.registry.isMedievalSpriteKey(st.propSprite)) {
+        const pTex = this.registry.getMedievalTexture(st.propSprite);
+        if (pTex) {
+          ground
+            .ellipse(stIx + 4, stIy + 5, 42 * ISO_ELLIPSE_RX, 42 * ISO_ELLIPSE_RY)
+            .fill({ color: 0x070d09, alpha: 0.48 });
+          const sp = new Sprite(pTex);
+          sp.anchor.set(0.5, 0.72);
+          const sc = 102 / Math.max(1, pTex.height);
+          sp.scale.set(sc, sc);
+          sp.position.set(stIx, stIy + 6);
+          sp.zIndex = isoDepth(st.x, st.y);
+          this.ySortedLayer.addChild(sp);
+          this.mapPropSprites.push(sp);
+        }
+      }
+
+      const displayLabel = st.kind === 'raid_gate' ? `⚔ ${st.label}` : st.label;
+      const baseY = st.kind === 'raid_gate' ? stIy - 56 : st.propSprite ? stIy - 68 : stIy - 44;
+      const txt = new Text({
+        text: displayLabel,
+        style: {
+          fontFamily: 'Impact, "Arial Black", system-ui, sans-serif',
+          fontSize: st.kind === 'raid_gate' ? 16 : 13,
+          fontWeight: '900',
+          fill: st.accentColor,
+          stroke: { color: COMIC_PALETTE.ink, width: 4.5, join: 'round' },
+          dropShadow: {
+            color: COMIC_PALETTE.ink,
+            alpha: 0.9,
+            blur: 0,
+            distance: 3,
+            angle: Math.PI / 4,
+          },
+          letterSpacing: 1.0,
+        },
+      });
+      txt.anchor.set(0.5, 0.5);
+      txt.position.set(stIx, baseY);
+      this.campLabelContainer.addChild(txt);
+      this.campStationLabels.push({ kind: st.kind, text: txt, baseY });
+    }
+  }
+
+  private updateCampSanctuaryVisuals(world: ISimWorld): void {
+    // 1. Central Crackling Campfire at (700, 580)
+    const fireG = this.campFireGraphics;
+    if (fireG) {
+      fireG.clear();
+      const ix = worldToIsoX(700, 580);
+      const iy = worldToIsoY(700, 580);
+      const stepFrame = Math.floor(this.animClock * 14);
+      const flicker = Math.sin(this.animClock * 17) * 3.5 + ((stepFrame & 1) === 0 ? 2 : -1);
+
+      // Ash bed
+      fireG.ellipse(ix, iy + 2, 24, 13).fill({ color: 0x0b0a14, alpha: 0.85 });
+
+      // 8 cobblestone hearth stones forming a crisp 2:1 fire-ring
+      for (let s = 0; s < 8; s++) {
+        const a = (s * Math.PI) / 4 + 0.2;
+        const sx = ix + Math.cos(a) * 23;
+        const sy = iy + Math.sin(a) * 12;
+        fireG
+          .ellipse(sx, sy, 6.2, 4.4)
+          .fill({ color: s % 2 === 0 ? 0x3b4254 : 0x2c3140 })
+          .stroke({ width: 2.2, color: COMIC_PALETTE.inkNum });
+      }
+
+      // Crossed charred firewood logs
+      fireG
+        .moveTo(ix - 15, iy + 5)
+        .lineTo(ix + 14, iy - 4)
+        .stroke({ width: 7.5, color: COMIC_PALETTE.inkNum, cap: 'round' });
+      fireG
+        .moveTo(ix - 15, iy + 5)
+        .lineTo(ix + 14, iy - 4)
+        .stroke({ width: 4.5, color: 0x4b2e1e, cap: 'round' });
+      fireG
+        .moveTo(ix + 14, iy + 5)
+        .lineTo(ix - 14, iy - 4)
+        .stroke({ width: 7.5, color: COMIC_PALETTE.inkNum, cap: 'round' });
+      fireG
+        .moveTo(ix + 14, iy + 5)
+        .lineTo(ix - 14, iy - 4)
+        .stroke({ width: 4.5, color: 0x5c3824, cap: 'round' });
+
+      // Outer crimson-orange Spider-Verse comic flame tongue
+      const hOuter = 30 + flicker;
+      const sway = Math.sin(this.animClock * 11) * 4;
+      fireG
+        .poly(
+          [
+            ix - 13,
+            iy + 1,
+            ix - 9,
+            iy - hOuter * 0.58,
+            ix + sway * 0.6,
+            iy - hOuter,
+            ix + 10,
+            iy - hOuter * 0.52,
+            ix + 13,
+            iy + 1,
+          ],
+          true,
+        )
+        .fill({ color: 0xff4d1a })
+        .stroke({ width: 2.8, color: COMIC_PALETTE.inkNum, join: 'round' });
+
+      // Mid Solar-Gold flame tongue
+      const hMid = 21 + flicker * 0.7;
+      fireG
+        .poly(
+          [
+            ix - 8,
+            iy + 1,
+            ix - 5,
+            iy - hMid * 0.6,
+            ix - sway * 0.5,
+            iy - hMid,
+            ix + 6,
+            iy - hMid * 0.55,
+            ix + 8,
+            iy + 1,
+          ],
+          true,
+        )
+        .fill({ color: COMIC_PALETTE.goldNum });
+
+      // White-hot inner fire core
+      fireG.ellipse(ix, iy - 5, 4.5, 6.5).fill({ color: 0xfffdf0 });
+
+      // 5 rising glowing ember sparks
+      for (let e = 0; e < 5; e++) {
+        const phase = (this.animClock * 0.75 + e * 0.21) % 1;
+        const ex = ix + Math.sin(phase * 7 + e * 2.1) * (9 + phase * 8);
+        const ey = iy - 16 - phase * 42;
+        const r = (1 - phase) * 2.6;
+        if (r > 0.4) {
+          fireG.circle(ex, ey, r).fill({
+            color: e % 2 === 0 ? COMIC_PALETTE.goldNum : 0xff7a00,
+            alpha: (1 - phase) * 0.9,
+          });
+        }
+      }
+    }
+
+    // 2. East Stables Live Breathing White Armored Warhorse (positive scale.x > 0, true left sprite!)
+    if (this.campHorseSprite) {
+      const idleToggle = Math.floor(this.animClock / 0.65) % 2;
+      const hKey: MedievalSpriteKey = idleToggle === 0 ? 'mount_horse_1' : 'mount_horse_2';
+      const hTex = this.registry.getMedievalTexture(hKey, true);
+      if (hTex) this.campHorseSprite.texture = hTex;
+      const breath = 1 + Math.sin(this.animClock * 2.8) * 0.025;
+      const baseSc = 102 / 186;
+      this.campHorseSprite.scale.set(baseSc, baseSc * breath);
+    }
+
+    // 3. Subtle hover/active emphasis on cached world station labels
+    for (let i = 0; i < this.campStationLabels.length; i++) {
+      const item = this.campStationLabels[i]!;
+      const isActive = world.activeCampStation === item.kind;
+      const bob = Math.sin(this.animClock * 3.2 + i) * 2.2;
+      item.text.y = item.baseY + bob - (isActive ? 5 : 0);
+      const sc = isActive ? 1.14 : 1.0;
+      item.text.scale.set(sc, sc);
+      item.text.alpha = isActive ? 1.0 : 0.88;
     }
   }
 
@@ -960,6 +1275,8 @@ export class PixiRenderer {
           const fromIy = worldToIsoY(ev.fromX, ev.fromY);
           const isoDir = worldDirToIsoDir(ev.dirX, ev.dirY, this.isoScratch);
           const isoAngle = Math.atan2(isoDir.y, isoDir.x);
+          const dashLeft = Math.abs(isoDir.x) > 0.08 ? isoDir.x < 0 : this.heroFacingLeft;
+          this.heroFacingLeft = dashLeft;
           cape?.spawnDashGhost(
             fromIx,
             fromIy,
@@ -968,6 +1285,7 @@ export class PixiRenderer {
             this.lastClassId,
             settings.reducedFlash,
             this.lastMounted,
+            dashLeft,
           );
           particles?.spawnSkidDecal(fromIx, fromIy, isoAngle, 1.2);
           particles?.spawnRingWave(fromIx, fromIy, 44, COMIC_PALETTE.cyanNum, 0.15);
@@ -1172,6 +1490,10 @@ export class PixiRenderer {
     this.lastHeroWorldY = spawnWorldY;
     this.lastHeroIsoX = spawnIsoX;
     this.lastHeroIsoY = spawnIsoY;
+    this.heroFacingLeft = false;
+    this.bossFacingLeft = false;
+    this.enemyFacingLeft.fill(0);
+    this.enemyFacingIds.fill(0);
     this.mountSkidAccum = 0;
     this.bossSparkAccum = 0;
   }
@@ -1261,6 +1583,11 @@ export class PixiRenderer {
 
     // 4. 2.5D Iso-Depth Sorted Undead Horde, Elites, Big Frankenstein Boss, Barrels & Decoys
     this.renderEntities(world, clampedAlpha);
+
+    // 4b. Animate Campfire, Stables Warhorse & Station Labels when in Walkable Camp Sanctuary
+    if (world.map.isCamp) {
+      this.updateCampSanctuaryVisuals(world);
+    }
 
     // 5. White Plate Knight / Mounted Armored Warhorse + Verlet Cape + Dash Ghosts
     this.renderHero(world, heroWorldX, heroWorldY, heroIsoX, heroIsoY, safeDt);
@@ -1551,16 +1878,30 @@ export class PixiRenderer {
         fuseBoost = 1.18 + ((comicStepFrame & 1) === 0 ? 0.16 : 0);
       }
 
-      // Isometric horizontal facing component so characters ALWAYS face their screen travel direction!
-      const isoFaceX = worldToIsoX(Math.cos(e.facingAngle), Math.sin(e.facingAngle));
-      const isoVx = worldToIsoX(e.vx, e.vy);
+      // Smooth per-entity isometric facing hysteresis (eliminates vertical jitter, zero negative scale.x!)
+      const isoVx = (e.vx - e.vy) * ISO_SCALE_X;
+      const faceSignal =
+        Math.abs(isoVx) >= 4
+          ? isoVx
+          : (world.player.x - e.x - (world.player.y - e.y)) * ISO_SCALE_X;
+      const slotIdx = i & 2047;
+      if (this.enemyFacingIds[slotIdx] !== e.id) {
+        this.enemyFacingIds[slotIdx] = e.id;
+        this.enemyFacingLeft[slotIdx] = faceSignal < 0 ? 1 : 0;
+      } else if (faceSignal < -6) {
+        this.enemyFacingLeft[slotIdx] = 1;
+      } else if (faceSignal > 6) {
+        this.enemyFacingLeft[slotIdx] = 0;
+      }
+      const isLeft = this.enemyFacingLeft[slotIdx] === 1;
 
       if (useMedieval) {
         const mKey = this.registry.getMedievalEnemyKey(e.role, e.defId);
         const tex =
           (isFlashing
-            ? this.registry.getMedievalFlashTexture(mKey)
-            : this.registry.getMedievalTexture(mKey)) ?? this.registry.getTexture('enemy_swarmer');
+            ? this.registry.getMedievalFlashTexture(mKey, isLeft)
+            : this.registry.getMedievalTexture(mKey, isLeft)) ??
+          this.registry.getTexture('enemy_swarmer');
 
         s.texture = tex;
         s.anchor.set(0.5, 0.74);
@@ -1572,17 +1913,14 @@ export class PixiRenderer {
         const targetH = this.getMedievalEnemyTargetHeight(e) * fuseBoost;
         const targetScale = targetH / Math.max(24, tex.height);
 
-        const naturalLeft = mKey === 'enemy_sentinel';
-        const wantsLeft = isoFaceX < -0.05;
-        const flipX = naturalLeft ? (wantsLeft ? 1 : -1) : wantsLeft ? -1 : 1;
-
         s.position.set(eix, eiy + 6 + hopY);
         s.rotation =
           e.role === 'charger' && e.state === 'charge'
-            ? flipX * 0.12
-            : isoVx * 0.00045;
+            ? (isLeft ? -0.11 : 0.11)
+            : isoVx * 0.00042;
+        // Always positive scale.x -> Spider-Verse top-left cel shading stays 100% authentic!
         s.scale.set(
-          flipX * targetScale * e.squashX * wobbleSx,
+          targetScale * e.squashX * wobbleSx,
           targetScale * e.squashY * wobbleSy,
         );
         s.zIndex = depth;
@@ -1599,7 +1937,7 @@ export class PixiRenderer {
           s.rotation = worldAngleToIsoAngle(e.facingAngle);
           s.scale.set(targetScale * e.squashX * wobbleSx, targetScale * e.squashY * wobbleSy);
         } else {
-          const flipX = isoFaceX < -0.05 ? -1 : 1;
+          const flipX = isLeft ? -1 : 1;
           s.rotation = isoVx * 0.0007;
           s.scale.set(
             flipX * targetScale * e.squashX * wobbleSx,
@@ -1653,17 +1991,29 @@ export class PixiRenderer {
       const stompY = boss.patternState === 'windup' ? -7 : bBeat === 1 ? -4 : 0;
 
       if (useMedieval) {
+        // Boss facing hysteresis (velocity -> fallback toward player; positive scale.x always!)
+        const bVx = (boss.x - boss.prevX) * 60;
+        const bVy = (boss.y - boss.prevY) * 60;
+        const bIsoVx = (bVx - bVy) * ISO_SCALE_X;
+        const bDirSignal =
+          Math.abs(bIsoVx) >= 6
+            ? bIsoVx
+            : (world.player.x - boss.x - (world.player.y - boss.y)) * ISO_SCALE_X;
+        if (bDirSignal < -8) this.bossFacingLeft = true;
+        else if (bDirSignal > 8) this.bossFacingLeft = false;
+
         const bKey = this.selectBossMedievalKey(boss);
         const bTex =
           (bFlashing
-            ? this.registry.getMedievalFlashTexture(bKey)
-            : this.registry.getMedievalTexture(bKey)) ?? this.registry.getTexture('boss_bailiff');
+            ? this.registry.getMedievalFlashTexture(bKey, this.bossFacingLeft)
+            : this.registry.getMedievalTexture(bKey, this.bossFacingLeft)) ??
+          this.registry.getTexture('boss_bailiff');
         this.bossSprite.texture = bTex;
         this.bossSprite.anchor.set(0.5, 0.78);
 
-        const baseScale = 178 / 260;
-        const flipX = this.lastHeroIsoX < bix - 10 ? -1 : 1;
-        const scaleX = flipX * baseScale * (boss.patternState === 'staggered' ? 1.1 : 1);
+        // Consistent scale across all 8 right/left boss frames (232px canonical height)
+        const baseScale = 178 / 232;
+        const scaleX = baseScale * (boss.patternState === 'staggered' ? 1.1 : 1);
         const scaleY = baseScale * (boss.patternState === 'staggered' ? 0.9 : 1);
 
         this.bossSprite.position.set(bix, biy + 10 + stompY);
@@ -1822,16 +2172,34 @@ export class PixiRenderer {
     const isMounted = player.mountActiveTimer > 0;
     const heroDepth = isoDepth(heroWorldX, heroWorldY);
 
-    // Update Verlet Ivory/Gold Cape, Mounted Ram Cone & Chromatic Knight Dash Ghosts in iso space
-    this.capeRenderer?.update(player, heroIsoX, heroIsoY, dt, this.currentSettings.reducedFlash);
+    const isoVx = (player.vx - player.vy) * ISO_SCALE_X;
+    const isoVy = worldToIsoY(player.vx, player.vy);
+    const isoSpeed = Math.hypot(isoVx, isoVy);
+    const isoAimX = (Math.cos(player.aimAngle) - Math.sin(player.aimAngle)) * ISO_SCALE_X;
+
+    // Smooth Hero facing hysteresis: move direction first, stationary combat aim second, HOLD steady otherwise!
+    if (Math.abs(isoVx) > 8) {
+      this.heroFacingLeft = isoVx < 0;
+    } else if (!world.map.isCamp && Math.abs(isoAimX) > 0.12) {
+      this.heroFacingLeft = isoAimX < 0;
+    }
+    const facingLeft = this.heroFacingLeft;
+    const flipX = facingLeft ? -1 : 1;
+
+    // Update Verlet Ivory/Gold Cape, Mounted Ram Cone & Chromatic Knight Dash Ghosts with exact facingLeft!
+    this.capeRenderer?.update(
+      player,
+      heroIsoX,
+      heroIsoY,
+      dt,
+      this.currentSettings.reducedFlash,
+      facingLeft,
+    );
     if (this.capeRenderer) {
       this.capeRenderer.underHeroContainer.zIndex = heroDepth - 2;
       this.capeRenderer.overHeroContainer.zIndex = heroDepth + 2;
     }
 
-    const isoVx = worldToIsoX(player.vx, player.vy);
-    const isoVy = worldToIsoY(player.vx, player.vy);
-    const isoSpeed = Math.hypot(isoVx, isoVy);
     const stepBeat = Math.floor(this.animClock * 14) & 3;
     const runHop =
       isoSpeed > 20 && player.dashActiveTimer <= 0 && !isMounted
@@ -1844,10 +2212,6 @@ export class PixiRenderer {
     shadow.scale.set(isMounted ? 1.95 : 1.18, isMounted ? 1.15 : 0.95);
 
     const flashing = player.hitFlashTimer > 0 && !this.currentSettings.reducedFlash;
-    const isoAimX = worldToIsoX(Math.cos(player.aimAngle), Math.sin(player.aimAngle));
-    const facingSourceX = isMounted && isoSpeed > 14 ? isoVx : isoAimX;
-    const facingLeft = facingSourceX < -0.05;
-    const flipX = facingLeft ? -1 : 1;
     const isoAimAngle = worldAngleToIsoAngle(player.aimAngle);
 
     if (useMedieval) {
@@ -1856,18 +2220,20 @@ export class PixiRenderer {
         const mKey: MedievalSpriteKey = gallopFrame === 0 ? 'mount_mounted_1' : 'mount_mounted_2';
         const mTex =
           (flashing
-            ? this.registry.getMedievalFlashTexture(mKey)
-            : this.registry.getMedievalTexture(mKey)) ?? this.registry.getTexture('hero_vanguard');
+            ? this.registry.getMedievalFlashTexture(mKey, facingLeft)
+            : this.registry.getMedievalTexture(mKey, facingLeft)) ??
+          this.registry.getTexture('hero_vanguard');
 
         hero.texture = mTex;
         hero.anchor.set(0.5, 0.78);
-        const baseScale = 108 / 210;
+        // Constant 194px mounted frame width + ALWAYS positive scale.x!
+        const baseScale = 108 / 194;
         const gallopBob = gallopFrame === 0 ? -3 : 0;
         const stretchX = player.dashActiveTimer > 0 ? 1.18 : 1.02;
         const stretchY = player.dashActiveTimer > 0 ? 0.86 : 0.99;
 
         hero.position.set(heroIsoX, heroIsoY + 8 + gallopBob);
-        hero.scale.set(flipX * baseScale * stretchX, baseScale * stretchY);
+        hero.scale.set(baseScale * stretchX, baseScale * stretchY);
         hero.rotation = isoVy * 0.0003 * flipX;
         hero.tint = 0xffffff;
       } else {
@@ -1875,17 +2241,18 @@ export class PixiRenderer {
           player.dashActiveTimer > 0 ? 'hero_knight_dash' : 'hero_knight_idle';
         const kTex =
           (flashing
-            ? this.registry.getMedievalFlashTexture(kKey)
-            : this.registry.getMedievalTexture(kKey)) ?? this.registry.getTexture('hero_vanguard');
+            ? this.registry.getMedievalFlashTexture(kKey, facingLeft)
+            : this.registry.getMedievalTexture(kKey, facingLeft)) ??
+          this.registry.getTexture('hero_vanguard');
 
         hero.texture = kTex;
         hero.anchor.set(0.5, 0.72);
-        const baseScale = (player.dashActiveTimer > 0 ? 76 : 72) / Math.max(1, kTex.height);
-        let sx = flipX * baseScale;
+        const baseScale = player.dashActiveTimer > 0 ? 76 / 146 : 72 / 148;
+        let sx = baseScale;
         let sy = baseScale;
 
         if (player.dashActiveTimer > 0) {
-          sx *= 1.18;
+          sx *= 1.16;
           sy *= 0.88;
         } else if (isoSpeed > 20 && stepBeat === 2) {
           sx *= 1.06;
@@ -1893,8 +2260,9 @@ export class PixiRenderer {
         }
 
         hero.position.set(heroIsoX, heroIsoY + 8 + runHop);
+        // Positive scale.x always — genuine left & right White Plate Knight models!
         hero.scale.set(sx, sy);
-        hero.rotation = player.dashActiveTimer > 0 ? flipX * 0.08 : isoVx * 0.0004;
+        hero.rotation = player.dashActiveTimer > 0 ? flipX * 0.07 : isoVx * 0.0004;
         hero.tint = flashing
           ? 0xffffff
           : player.classId === 'arc_smith'

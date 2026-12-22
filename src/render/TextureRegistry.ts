@@ -1,6 +1,6 @@
 import type { EnemyRole } from '@data/schemas';
 import { Rectangle, Texture, type TextureSource } from 'pixi.js';
-import { ATLAS_FRAMES, type MedievalSpriteKey } from './atlasFrames';
+import { ATLAS_FRAMES, LEFT_SPRITE_MAP, type MedievalSpriteKey } from './atlasFrames';
 
 export type SpriteKey =
   // Playable classes
@@ -163,12 +163,20 @@ export class TextureRegistry {
     return this.medievalSource;
   }
 
-  getMedievalTexture(key: MedievalSpriteKey): Texture | null {
-    return this.medievalTextures.get(key) ?? null;
+  getMedievalTexture(key: MedievalSpriteKey, facingLeft = false): Texture | null {
+    const resolved = facingLeft ? (LEFT_SPRITE_MAP[key] ?? key) : key;
+    return this.medievalTextures.get(resolved) ?? this.medievalTextures.get(key) ?? null;
   }
 
-  getMedievalFlashTexture(key: MedievalSpriteKey): Texture | null {
-    return this.medievalFlashTextures.get(key) ?? this.medievalTextures.get(key) ?? null;
+  getMedievalFlashTexture(key: MedievalSpriteKey, facingLeft = false): Texture | null {
+    const resolved = facingLeft ? (LEFT_SPRITE_MAP[key] ?? key) : key;
+    return (
+      this.medievalFlashTextures.get(resolved) ??
+      this.medievalTextures.get(resolved) ??
+      this.medievalFlashTextures.get(key) ??
+      this.medievalTextures.get(key) ??
+      null
+    );
   }
 
   isMedievalSpriteKey(key: string): key is MedievalSpriteKey {

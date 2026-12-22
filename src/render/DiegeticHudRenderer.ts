@@ -314,8 +314,8 @@ export class DiegeticHudRenderer {
       this.calloutThrottleTimer = Math.max(0, this.calloutThrottleTimer - safeDt);
     }
 
-    // 1. Foot-Ring Diegetic Cooldown HUD
-    this.drawFootRing(world.player, heroX, heroY, safeDt);
+    // 1. Foot-Ring Diegetic Cooldown HUD (simplified crisp Dash + Mount arcs in Camp)
+    this.drawFootRing(world.player, heroX, heroY, safeDt, Boolean(world.map.isCamp));
 
     // 2. Pooled Damage Numbers
     for (let i = 0; i < DAMAGE_POOL_SIZE; i++) {
@@ -365,6 +365,7 @@ export class DiegeticHudRenderer {
     px: number,
     py: number,
     dt: number,
+    isCamp: boolean,
   ): void {
     const g = this.footRingLayer;
     g.clear();
@@ -389,37 +390,39 @@ export class DiegeticHudRenderer {
     this.prevMountCd = mCd;
     this.mountReadyFlash = Math.max(0, this.mountReadyFlash - dt);
 
-    // Subtle persistent exact hurtbox anchor (2:1 isometric ellipse matching 12u circular hurtbox!)
-    const hrx = player.hurtboxRadius * ISO_ELLIPSE_RX;
-    const hry = player.hurtboxRadius * ISO_ELLIPSE_RY;
-    g.ellipse(px, py, hrx, hry)
-      .stroke({ width: 2.2, color: COMIC_PALETTE.inkNum, alpha: 0.48 });
-    g.ellipse(px, py, Math.max(2, hrx - 1), Math.max(1, hry - 0.6))
-      .stroke({ width: 1.2, color: COMIC_PALETTE.paperWhiteNum, alpha: 0.52 });
+    if (!isCamp) {
+      // Subtle persistent exact hurtbox anchor (2:1 isometric ellipse matching 12u circular hurtbox!)
+      const hrx = player.hurtboxRadius * ISO_ELLIPSE_RX;
+      const hry = player.hurtboxRadius * ISO_ELLIPSE_RY;
+      g.ellipse(px, py, hrx, hry)
+        .stroke({ width: 2.2, color: COMIC_PALETTE.inkNum, alpha: 0.48 });
+      g.ellipse(px, py, Math.max(2, hrx - 1), Math.max(1, hry - 0.6))
+        .stroke({ width: 1.2, color: COMIC_PALETTE.paperWhiteNum, alpha: 0.52 });
 
-    // Compact aim-direction chevron pip along isometric aim angle outside foot ellipse
-    const isoAimAngle = worldAngleToIsoAngle(player.aimAngle);
-    const aimCos = Math.cos(isoAimAngle);
-    const aimSin = Math.sin(isoAimAngle);
-    const aimPerpX = -aimSin;
-    const aimPerpY = aimCos;
-    const tipX = px + aimCos * 30;
-    const tipY = py + aimSin * 18;
-    const baseX = px + aimCos * 22;
-    const baseY = py + aimSin * 13;
-    g.poly(
-      [
-        tipX,
-        tipY,
-        baseX + aimPerpX * 4.5,
-        baseY + aimPerpY * 4.5,
-        baseX - aimPerpX * 4.5,
-        baseY - aimPerpY * 4.5,
-      ],
-      true,
-    )
-      .fill({ color: player.autoAimLocked ? COMIC_PALETTE.goldNum : COMIC_PALETTE.cyanNum, alpha: 0.92 })
-      .stroke({ width: 1.8, color: COMIC_PALETTE.inkNum, alpha: 0.9 });
+      // Compact aim-direction chevron pip along isometric aim angle outside foot ellipse
+      const isoAimAngle = worldAngleToIsoAngle(player.aimAngle);
+      const aimCos = Math.cos(isoAimAngle);
+      const aimSin = Math.sin(isoAimAngle);
+      const aimPerpX = -aimSin;
+      const aimPerpY = aimCos;
+      const tipX = px + aimCos * 30;
+      const tipY = py + aimSin * 18;
+      const baseX = px + aimCos * 22;
+      const baseY = py + aimSin * 13;
+      g.poly(
+        [
+          tipX,
+          tipY,
+          baseX + aimPerpX * 4.5,
+          baseY + aimPerpY * 4.5,
+          baseX - aimPerpX * 4.5,
+          baseY - aimPerpY * 4.5,
+        ],
+        true,
+      )
+        .fill({ color: player.autoAimLocked ? COMIC_PALETTE.goldNum : COMIC_PALETTE.cyanNum, alpha: 0.92 })
+        .stroke({ width: 1.8, color: COMIC_PALETTE.inkNum, alpha: 0.9 });
+    }
 
     // Bottom Inner 2:1 Elliptical Arc: Dash Charge Segments (Cyan #00F0FF)
     const dashRx = 33;
@@ -461,33 +464,35 @@ export class DiegeticHudRenderer {
       }
     }
 
-    // Outer 3 Active Spell Micro-Arcs on 2:1 Foot Ellipse (Weapon left-top, Offhand top, Mount right-top)
+    // Outer Active Spell Micro-Arcs on 2:1 Foot Ellipse (in Camp, hide suppressed Weapon/Offhand arcs!)
     const spellRx = 42;
     const spellRy = 23;
-    this.drawSpellMicroArc(
-      g,
-      px,
-      py,
-      spellRx,
-      spellRy,
-      Math.PI * 0.94,
-      Math.PI * 1.24,
-      player.spells.weapon,
-      hexToNumber(player.spells.weapon.accentColor, COMIC_PALETTE.goldNum),
-      this.weaponReadyFlash,
-    );
-    this.drawSpellMicroArc(
-      g,
-      px,
-      py,
-      spellRx,
-      spellRy,
-      Math.PI * 1.35,
-      Math.PI * 1.65,
-      player.spells.offhand,
-      hexToNumber(player.spells.offhand.accentColor, COMIC_PALETTE.violetNum),
-      this.offhandReadyFlash,
-    );
+    if (!isCamp) {
+      this.drawSpellMicroArc(
+        g,
+        px,
+        py,
+        spellRx,
+        spellRy,
+        Math.PI * 0.94,
+        Math.PI * 1.24,
+        player.spells.weapon,
+        hexToNumber(player.spells.weapon.accentColor, COMIC_PALETTE.goldNum),
+        this.weaponReadyFlash,
+      );
+      this.drawSpellMicroArc(
+        g,
+        px,
+        py,
+        spellRx,
+        spellRy,
+        Math.PI * 1.35,
+        Math.PI * 1.65,
+        player.spells.offhand,
+        hexToNumber(player.spells.offhand.accentColor, COMIC_PALETTE.violetNum),
+        this.offhandReadyFlash,
+      );
+    }
     this.drawSpellMicroArc(
       g,
       px,

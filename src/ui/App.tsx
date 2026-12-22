@@ -15,6 +15,8 @@ export interface AppProps {
   touchAdapter?: TouchAdapter | null;
   /** Optional callback triggered whenever a UI modal/screen closes back into active gameplay. */
   onModalClosed?: () => void;
+  /** Notifies controller when a Camp Hub station drawer opens or closes. */
+  onCampDrawerOpenChange?: (open: boolean) => void;
 }
 
 function checkPortraitMobile(): boolean {
@@ -107,7 +109,7 @@ const PauseOverlay: React.FC<{ snapshot: UiSnapshot; bridge: UiBridge }> = ({ sn
             className="hv-btn hv-btn--magenta"
             onClick={() => bridge.dispatch({ type: 'return_hub' })}
           >
-            <span>ABANDON TO SAFEHOUSE</span>
+            <span>RETURN TO CAMP</span>
           </button>
         </div>
       </div>
@@ -115,7 +117,12 @@ const PauseOverlay: React.FC<{ snapshot: UiSnapshot; bridge: UiBridge }> = ({ sn
   );
 };
 
-export const App: React.FC<AppProps> = ({ bridge, touchAdapter = null, onModalClosed }) => {
+export const App: React.FC<AppProps> = ({
+  bridge,
+  touchAdapter = null,
+  onModalClosed,
+  onCampDrawerOpenChange,
+}) => {
   const snapshot = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot);
   const prevPhaseRef = useRef<RunPhase>(snapshot.phase);
 
@@ -206,7 +213,14 @@ export const App: React.FC<AppProps> = ({ bridge, touchAdapter = null, onModalCl
         </div>
       )}
 
-      {snapshot.phase === 'hub' && <HubScreen snapshot={snapshot} bridge={bridge} />}
+      {snapshot.phase === 'hub' && (
+        <HubScreen
+          snapshot={snapshot}
+          bridge={bridge}
+          touchAdapter={touchAdapter}
+          onDrawerOpenChange={onCampDrawerOpenChange}
+        />
+      )}
 
       {inRun && <RunHud snapshot={snapshot} bridge={bridge} touchAdapter={touchAdapter} />}
 

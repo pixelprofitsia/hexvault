@@ -131,6 +131,7 @@ export class CapeRibbonRenderer {
 
   /**
    * Spawns a chromatic dash echo at isometric position `(isoX, isoY)` with isometric direction `(isoDirX, isoDirY)`.
+   * Uses true left/right Knight/Warhorse sprites with positive `scale.x > 0` so Spider-Verse cel shading never flips!
    */
   spawnDashGhost(
     isoX: number,
@@ -140,6 +141,7 @@ export class CapeRibbonRenderer {
     classId: string,
     reducedFlash: boolean,
     isMounted = false,
+    facingLeft?: boolean,
   ): void {
     let slot = this.ghosts[0]!;
     let lowestLife = Infinity;
@@ -155,35 +157,42 @@ export class CapeRibbonRenderer {
       }
     }
 
+    const len = Math.hypot(isoDirX, isoDirY) || 1;
+    const ndx = isoDirX / len;
+    const ndy = isoDirY / len;
+    const resolvedLeft = facingLeft !== undefined ? facingLeft : ndx < -0.08;
+
     const useMedieval = this.registry.hasMedievalAtlas();
     const medievalTex = useMedieval
-      ? this.registry.getMedievalFlashTexture(isMounted ? 'mount_mounted_1' : 'hero_knight_dash')
+      ? this.registry.getMedievalFlashTexture(
+          isMounted ? 'mount_mounted_1' : 'hero_knight_dash',
+          resolvedLeft,
+        )
       : null;
     const heroTex = medievalTex ?? this.registry.getFlashTexture(this.registry.getHeroKey(classId));
 
-    const len = Math.hypot(isoDirX, isoDirY) || 1;
     slot.active = true;
     slot.maxLife = 0.2;
     slot.life = slot.maxLife;
     slot.x = isoX;
     slot.y = medievalTex ? isoY + 8 : isoY;
-    slot.dirX = isoDirX / len;
-    slot.dirY = isoDirY / len;
+    slot.dirX = ndx;
+    slot.dirY = ndy;
 
     slot.cyanSprite.texture = heroTex;
     slot.magentaSprite.texture = heroTex;
     slot.cyanSprite.visible = true;
     slot.magentaSprite.visible = !reducedFlash;
 
-    const flipX = slot.dirX < -0.08 ? -1 : 1;
     if (medievalTex) {
-      const targetScale = isMounted ? 108 / 210 : 76 / 146;
+      const targetScale = isMounted ? 108 / 194 : 76 / 146;
       const anchorY = isMounted ? 0.78 : 0.72;
       slot.cyanSprite.anchor.set(0.5, anchorY);
       slot.magentaSprite.anchor.set(0.5, anchorY);
-      slot.cyanSprite.scale.set(flipX * targetScale * 1.06, targetScale * 0.96);
-      slot.magentaSprite.scale.set(flipX * targetScale * 1.06, targetScale * 0.96);
+      slot.cyanSprite.scale.set(targetScale * 1.06, targetScale * 0.96);
+      slot.magentaSprite.scale.set(targetScale * 1.06, targetScale * 0.96);
     } else {
+      const flipX = resolvedLeft ? -1 : 1;
       slot.cyanSprite.anchor.set(0.5, 0.5);
       slot.magentaSprite.anchor.set(0.5, 0.5);
       slot.cyanSprite.scale.set(flipX * 1.08, 0.94);
@@ -200,6 +209,7 @@ export class CapeRibbonRenderer {
     heroIsoY: number,
     dt: number,
     reducedFlash: boolean,
+    heroFacingLeft = false,
   ): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     this.animClock += safeDt;
@@ -214,7 +224,7 @@ export class CapeRibbonRenderer {
 
     const isMounted = player.mountActiveTimer > 0;
 
-    // 1. Periodic chromatic Knight afterimages while dashing (projecting dash dir to iso space)
+    // 1. Periodic chromatic Knight afterimages while dashing (true left/right texture, positive scale.x!)
     if (player.dashActiveTimer > 0) {
       this.dashGhostAccum += safeDt;
       if (this.dashGhostAccum >= 0.036) {
@@ -228,6 +238,7 @@ export class CapeRibbonRenderer {
           player.classId,
           reducedFlash,
           isMounted,
+          heroFacingLeft,
         );
       }
     } else {
@@ -235,7 +246,7 @@ export class CapeRibbonRenderer {
     }
 
     // 2. Step Verlet Cape Physics Ribbon in iso space
-    this.stepCapeVerlet(player, heroIsoX, heroIsoY, safeDt);
+    this.stepCapeVerlet(player, heroIsoX, heroIsoY, safeDt, heroFacingLeft);
     this.drawCapeRibbon(player);
 
     // 3. Render Mounted Warhorse Speed-Lines + Blazing Solar-Gold `vfx_ram_cone` along iso angle
@@ -250,6 +261,7 @@ export class CapeRibbonRenderer {
     heroIsoX: number,
     heroIsoY: number,
     dt: number,
+    heroFacingLeft: boolean,
   ): void {
     const isoAim = worldDirToIsoDir(
       Math.cos(player.aimAngle),
@@ -265,7 +277,7 @@ export class CapeRibbonRenderer {
 
     const shoulderYOffset = isMedieval ? (isMounted ? -36 : -24) : isMounted ? -10 : -3;
     const backOffset = isMounted ? 14 : 7;
-    const faceSign = (isMounted && isoSpeed > 15 ? isoVx : isoAim.x) >= 0 ? 1 : -1;
+    const faceSign = heroFacingLeft ? -1 : 1;
     const anchorX = heroIsoX - faceSign * backOffset;
     const anchorY = heroIsoY + shoulderYOffset - isoAim.y * 2;
 

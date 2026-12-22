@@ -1,24 +1,26 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  BOSS_BAILIFF,
   CLASSES,
   DEEDS,
   GEAR_ITEMS,
-  LEVEL1_MAP,
   getClassDef,
   getGearBySlot,
   getGearDef,
 } from '@data/index';
-import type { GearItemDef, GearSlot, GearStatKey } from '@data/schemas';
+import type { CampStationKind, GearItemDef, GearSlot, GearStatKey } from '@data/schemas';
+import type { TouchAdapter } from '@input/TouchAdapter';
+import type { TouchAimSlot } from '@input/types';
 import type { SaveState, VisualSettings } from '@sim/meta/SaveSchema';
 import type { UiBridge, UiSnapshot } from '@ui/UiBridge';
 
-interface HubScreenProps {
+export interface HubScreenProps {
   snapshot: UiSnapshot;
   bridge: UiBridge;
+  touchAdapter?: TouchAdapter | null;
+  onDrawerOpenChange?: (open: boolean) => void;
 }
 
-type HubTab = 'loadout' | 'raid' | 'settings';
+type CampDrawerKind = 'armory' | 'stables' | 'deeds';
 
 const SLOTS: readonly { slot: GearSlot; label: string }[] = [
   { slot: 'weapon', label: 'WEAPON' },
@@ -104,11 +106,14 @@ function canAffordItemAction(item: GearItemDef, save: Readonly<SaveState>): 'upg
 }
 
 function slotHasActionableUpgrade(slot: GearSlot, save: Readonly<SaveState>): boolean {
-  const items = getGearBySlot(slot);
-  return items.some((item) => canAffordItemAction(item, save) !== null);
+  return getGearBySlot(slot).some((item) => canAffordItemAction(item, save) !== null);
 }
 
-function GearThumb({ item, size = 32 }: { item: GearItemDef; size?: number }) {
+function anyGearUpgradeAvailable(save: Readonly<SaveState>): boolean {
+  return GEAR_ITEMS.some((item) => canAffordItemAction(item, save) !== null);
+}
+
+function GearThumb({ item, size = 30 }: { item: GearItemDef; size?: number }) {
   if (item.id === 'arc_cleaver') {
     return <img src={PREVIEW_ASSETS.sword} alt="" draggable={false} />;
   }
@@ -119,7 +124,6 @@ function GearThumb({ item, size = 32 }: { item: GearItemDef; size?: number }) {
     return <img src={PREVIEW_ASSETS.warhorse} alt="" draggable={false} />;
   }
 
-  // Distinct crisp vector icon for Blueprint & Cape gear
   const c = item.accentColor || '#00F0FF';
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
@@ -143,7 +147,6 @@ function GearThumb({ item, size = 32 }: { item: GearItemDef; size?: number }) {
           <path d="M11 10 Q16 4 21 10" fill="none" stroke="#FFE600" strokeWidth="2.4" />
         </g>
       ) : (
-        /* Gale Manta */
         <path
           d="M4 18 Q11 8 16 12 Q21 8 28 18 Q21 24 16 20 Q11 24 4 18 Z"
           fill={c}
@@ -157,97 +160,250 @@ function GearThumb({ item, size = 32 }: { item: GearItemDef; size?: number }) {
 }
 
 /**
- * Hero Paper-Doll Stage featuring the Nano Banana White Plate Knight & Armored Warhorse
- * plus clickable Sword & Shield relic badges. Responsive across Desktop & 844x390 Mobile!
+ * Lightweight Mobile Touch Controls for Live Walkable Camp:
+ * Floating left joystick + right DASH & CHARGE buttons so mobile players can
+ * explore Camp, vault the paddock fence, and summon their Warhorse smoothly!
  */
-const ComicPaperDoll: React.FC<{
-  classId: string;
-  equippedGear: Record<GearSlot, string>;
-  selectedSlot: GearSlot;
-  onSelectSlot: (slot: GearSlot) => void;
-  bounceKey: number;
-}> = ({ classId, equippedGear, selectedSlot, onSelectSlot, bounceKey }) => {
-  const cls = getClassDef(classId);
-  const weapon = getGearDef(equippedGear.weapon);
-  const offhand = getGearDef(equippedGear.offhand);
-  const mount = getGearDef(equippedGear.mount);
+const CampTouchControls: React.FC<{
+  snapshot: UiSnapshot;
+  touchAdapter: TouchAdapter | null;
+  onPlayerMove: () => void;
+}> = ({ snapshot, touchAdapter, onPlayerMove }) => {
+  const { player } = snapshot;
+  const [, setVisualTick] = useState(0);
 
-  const isSpectralMount = mount.id === 'gale_manta';
-  const knightGlow =
-    classId === 'arc_smith'
-      ? 'drop-shadow(0 0 12px rgba(255, 230, 0, 0.48)) drop-shadow(6px 7px 0 #0B0A14)'
-      : classId === 'hex_broker'
-        ? 'drop-shadow(0 0 12px rgba(168, 85, 247, 0.55)) drop-shadow(6px 7px 0 #0B0A14)'
-        : 'drop-shadow(0 0 10px rgba(0, 240, 255, 0.42)) drop-shadow(6px 7px 0 #0B0A14)';
+  useEffect(() => {
+    if (!touchAdapter) return;
+    return touchAdapter.subscribeVisual(() => {
+      setVisualTick((t) => (t + 1) & 0x7fffffff);
+      if (touchAdapter.getJoystickVisual().active) {
+        onPlayerMove();
+      }
+    });
+  }, [touchAdapter, onPlayerMove]);
+
+  const joy = touchAdapter?.getJoystickVisual();
+  const mountSpell = player.spells.mount;
+  const mountCooling = mountSpell.cooldownRemaining > 0.05 && mountSpell.activeRemaining <= 0.05;
+
+  const handleJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events
+    }
+    touchAdapter?.onJoystickPointerDown(e.pointerId, e.clientX, e.clientY);
+  };
+
+  const handleJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    touchAdapter?.onJoystickPointerMove(e.pointerId, e.clientX, e.clientY);
+  };
+
+  const handleJoyUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    touchAdapter?.onJoystickPointerUp(e.pointerId);
+  };
+
+  const handleTapAction = (slot: TouchAimSlot) => (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events
+    }
+    touchAdapter?.onActionPointerDown(slot, e.pointerId, e.clientX, e.clientY);
+  };
+
+  const handleTapUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    touchAdapter?.onActionPointerUp(e.pointerId);
+  };
+
+  const handleTapCancel = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    touchAdapter?.onActionPointerCancel(e.pointerId);
+  };
 
   return (
-    <div key={bounceKey} className="hv-doll-svg-wrap hv-doll-bounce">
-      <svg
-        className="hv-doll-burst"
-        viewBox="0 0 320 240"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
+    <div className="hv-touch-layer" data-ui-interactive="true">
+      <div
+        className="hv-touch-joy-surface"
+        onPointerDown={handleJoyDown}
+        onPointerMove={handleJoyMove}
+        onPointerUp={handleJoyUp}
+        onPointerCancel={handleJoyUp}
+        onLostPointerCapture={handleJoyUp}
+        aria-label="Camp Movement Joystick"
       >
-        <polygon
-          points="160,8 184,56 244,24 222,78 296,94 236,130 286,184 218,176 212,232 160,196 108,232 102,176 34,184 84,130 24,94 98,78 76,24 136,56"
-          fill={cls.accentColor}
-          stroke="#0B0A14"
-          strokeWidth="3"
-        />
-      </svg>
+        {!joy?.active && (
+          <div className="hv-touch-joy-hint" aria-hidden="true">
+            WALK
+          </div>
+        )}
+      </div>
 
-      <div className="hv-doll-ground" aria-hidden="true" />
+      {joy?.active && (
+        <>
+          <div
+            className="hv-touch-joy-ring"
+            style={{ left: joy.originX, top: joy.originY }}
+            aria-hidden="true"
+          />
+          <div
+            className="hv-touch-joy-knob"
+            style={{ left: joy.knobX, top: joy.knobY }}
+            aria-hidden="true"
+          />
+        </>
+      )}
 
-      <img
-        src={PREVIEW_ASSETS.warhorse}
-        alt={mount.name}
-        className={`hv-doll-warhorse ${selectedSlot === 'mount' ? 'hv-doll-warhorse--focus' : ''} ${
-          isSpectralMount ? 'hv-doll-warhorse--spectral' : ''
-        }`}
-        draggable={false}
-      />
+      <div className="hv-touch-actions hv-touch-actions--camp">
+        <button
+          type="button"
+          className="hv-touch-btn hv-touch-btn--dash"
+          onPointerDown={handleTapAction('dash')}
+          onPointerUp={handleTapUp}
+          onPointerCancel={handleTapCancel}
+          onLostPointerCapture={handleTapCancel}
+          aria-label="Dash in Camp"
+        >
+          <div className="hv-touch-btn-inner">
+            <span style={{ fontSize: 14, lineHeight: 1 }}>DASH</span>
+            <span style={{ fontSize: 11, opacity: 0.88 }}>
+              {player.dashCharges}/{player.maxDashCharges}
+            </span>
+          </div>
+        </button>
 
-      <img
-        src={PREVIEW_ASSETS.knight}
-        alt={`${cls.name} — White Plate Knight`}
-        className="hv-doll-knight"
-        style={{ filter: knightGlow }}
-        draggable={false}
-      />
-
-      <button
-        type="button"
-        className={`hv-doll-relic hv-doll-relic--sword ${
-          selectedSlot === 'weapon' ? 'hv-doll-relic--active' : ''
-        }`}
-        title={`Weapon: ${weapon.name}`}
-        onClick={() => onSelectSlot('weapon')}
-      >
-        <img src={PREVIEW_ASSETS.sword} alt={weapon.name} draggable={false} />
-      </button>
-
-      <button
-        type="button"
-        className={`hv-doll-relic hv-doll-relic--shield ${
-          selectedSlot === 'offhand' ? 'hv-doll-relic--active' : ''
-        }`}
-        title={`Offhand: ${offhand.name}`}
-        onClick={() => onSelectSlot('offhand')}
-      >
-        <img src={PREVIEW_ASSETS.shield} alt={offhand.name} draggable={false} />
-      </button>
+        <button
+          type="button"
+          className={`hv-touch-btn hv-touch-btn--mount ${
+            mountSpell.activeRemaining > 0.05 ? 'hv-touch-btn--active-buff' : ''
+          }`}
+          onPointerDown={handleTapAction('mount')}
+          onPointerUp={handleTapUp}
+          onPointerCancel={handleTapCancel}
+          onLostPointerCapture={handleTapCancel}
+          aria-label="Summon Warhorse in Camp"
+        >
+          <div className="hv-touch-btn-inner">
+            <span style={{ fontSize: 10.5, color: '#FFE600', textShadow: '1.5px 1.5px 0 #0B0A14' }}>
+              {mountCooling ? `${mountSpell.cooldownRemaining.toFixed(0)}s` : 'CHARGE'}
+            </span>
+          </div>
+        </button>
+      </div>
     </div>
   );
 };
 
-export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
-  const { save } = snapshot;
-  const [activeTab, setActiveTab] = useState<HubTab>('loadout');
+export const HubScreen: React.FC<HubScreenProps> = ({
+  snapshot,
+  bridge,
+  touchAdapter = null,
+  onDrawerOpenChange,
+}) => {
+  const { save, activeCampStation, campGateProgress, deviceType } = snapshot;
+  const [activeDrawer, setActiveDrawer] = useState<CampDrawerKind | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<GearSlot>('weapon');
   const [dollBounceKey, setDollBounceKey] = useState(0);
+  const [walkHintVisible, setWalkHintVisible] = useState(true);
+  const moveTimerStartedRef = useRef(false);
+  const hintTimerRef = useRef<number | null>(null);
 
+  const isTouch = deviceType === 'touch';
+  const hasAnyUpgrade = anyGearUpgradeAvailable(save);
   const selectedClass = getClassDef(save.selectedClassId);
+  const equippedMount = getGearDef(save.equippedGear.mount);
   const slotItems = getGearBySlot(selectedSlot);
+  const mountItems = getGearBySlot('mount');
+
+  // Notify controller (main.ts) whenever drawer opens/closes + reset on unmount
+  useEffect(() => {
+    onDrawerOpenChange?.(activeDrawer !== null);
+  }, [activeDrawer, onDrawerOpenChange]);
+
+  useEffect(() => {
+    return () => {
+      onDrawerOpenChange?.(false);
+      if (hintTimerRef.current !== null) {
+        window.clearTimeout(hintTimerRef.current);
+        hintTimerRef.current = null;
+      }
+    };
+  }, [onDrawerOpenChange]);
+
+  const startHintFadeCountdown = useCallback(() => {
+    if (moveTimerStartedRef.current) return;
+    moveTimerStartedRef.current = true;
+    hintTimerRef.current = window.setTimeout(() => {
+      hintTimerRef.current = null;
+      setWalkHintVisible(false);
+    }, 6000);
+  }, []);
+
+  // Keep latest state in refs for stable keyboard handler
+  const drawerRef = useRef(activeDrawer);
+  drawerRef.current = activeDrawer;
+  const stationRef = useRef<CampStationKind | null>(activeCampStation);
+  stationRef.current = activeCampStation;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+
+      if (
+        e.code === 'KeyW' ||
+        e.code === 'KeyA' ||
+        e.code === 'KeyS' ||
+        e.code === 'KeyD' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight' ||
+        e.code === 'Space'
+      ) {
+        startHintFadeCountdown();
+      }
+
+      if (drawerRef.current !== null) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          setActiveDrawer(null);
+        }
+        return;
+      }
+
+      const st = stationRef.current;
+      if (!st) return;
+
+      if (e.code === 'KeyE' || e.code === 'Enter') {
+        e.preventDefault();
+        if (st === 'raid_gate') {
+          bridge.dispatch({ type: 'deploy_run' });
+        } else {
+          setActiveDrawer(st);
+          setWalkHintVisible(false);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [bridge, startHintFadeCountdown]);
+
+  const openDrawer = (drawer: CampDrawerKind) => {
+    setActiveDrawer(drawer);
+    setWalkHintVisible(false);
+  };
+
+  const closeDrawer = () => {
+    setActiveDrawer(null);
+  };
 
   const handleSelectClass = (classId: string) => {
     bridge.dispatch({ type: 'select_class', classId });
@@ -313,7 +469,6 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
           !owned && !hasBlueprint ? 'hv-gear-card--locked' : ''
         }`}
       >
-        {/* ROW 1: IDENTITY (Icon + Bold Name + Level Dots + Status Badge) */}
         <div className="hv-gear-head">
           <div className="hv-gear-identity">
             <span className="hv-gear-icon" aria-hidden="true">
@@ -350,7 +505,6 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
           ) : null}
         </div>
 
-        {/* ROW 2: STRUCTURED INFO GRID (2 crisp labeled lines, zero paragraphs) */}
         <div className="hv-gear-info">
           {item.activeSpell ? (
             <div className="hv-gear-row">
@@ -387,7 +541,6 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
           )}
         </div>
 
-        {/* ROW 3: INLINE FORGE & ACTION BAR */}
         <div className="hv-gear-forge-bar">
           {owned ? (
             <>
@@ -460,542 +613,527 @@ export const HubScreen: React.FC<HubScreenProps> = ({ snapshot, bridge }) => {
   };
 
   return (
-    <div className="hv-hub" data-ui-interactive="true" aria-label="HEXVAULT Safehouse Hub">
-      {/* SINGLE-ROW TOP BAR — 3 CLEAN TABS ONLY */}
-      <header className="hv-hub-topbar">
-        <div className="hv-hub-brand">
-          <div className="hv-logo">
-            <span className="hv-unskew" style={{ display: 'inline-block' }}>
-              HEXVAULT
-            </span>
-          </div>
-          <nav className="hv-hub-tabs" aria-label="Hub Navigation">
-            {(
-              [
-                ['loadout', 'LOADOUT'],
-                ['raid', 'RAID'],
-                ['settings', 'SETTINGS'],
-              ] as const
-            ).map(([id, label]) => (
+    <div className="hv-camp-root" aria-label="HEXVAULT Paladin Encampment">
+      {/* ===================================================================
+          LIVE WALKABLE CAMP HUD OVERLAY (activeDrawer === null)
+          Transparent pointer-events: none wrapper over the live 2:1 Iso Camp!
+          =================================================================== */}
+      {activeDrawer === null && (
+        <>
+          <header className="hv-camp-topbar">
+            <div className="hv-camp-cluster" data-ui-interactive="true">
+              <div className="hv-camp-logo">
+                <span className="hv-unskew" style={{ display: 'inline-block' }}>
+                  HEXVAULT
+                </span>
+              </div>
+              <div className="hv-currency-pill hv-camp-pill" title="Banked Alloy Shards">
+                <span className="hv-unskew hv-tabular" style={{ color: '#FFE600' }}>
+                  ◆ {save.shards}
+                </span>
+              </div>
+              <div className="hv-currency-pill hv-camp-pill" title="Banked Boss Cores">
+                <span className="hv-unskew hv-tabular" style={{ color: '#FF1E6E' }}>
+                  ⬡ {save.bossCores}
+                </span>
+              </div>
+            </div>
+
+            <div className="hv-camp-cluster" data-ui-interactive="true">
               <button
-                key={id}
                 type="button"
-                className={`hv-btn hv-hub-tab ${activeTab === id ? 'hv-hub-tab--active' : ''}`}
-                onClick={() => setActiveTab(id)}
+                className="hv-btn hv-btn--sm hv-camp-quick-btn"
+                onClick={() => openDrawer('armory')}
               >
-                <span>{label}</span>
+                <span>
+                  ⚒ ARMORY
+                  {hasAnyUpgrade && <span className="hv-pill-up">↑</span>}
+                </span>
               </button>
-            ))}
-          </nav>
-        </div>
-
-        <div className="hv-currencies hv-tabular">
-          <div className="hv-currency-pill" title="Banked Alloy Shards">
-            <span className="hv-unskew" style={{ color: '#FFE600' }}>
-              ◆ {save.shards}
-              <span className="hv-label-full"> SHARDS</span>
-            </span>
-          </div>
-          <div className="hv-currency-pill" title="Banked Boss Cores">
-            <span className="hv-unskew" style={{ color: '#FF1E6E' }}>
-              ⬡ {save.bossCores}
-              <span className="hv-label-full"> CORES</span>
-            </span>
-          </div>
-          <button
-            type="button"
-            className="hv-btn hv-btn--gold"
-            onClick={() => bridge.dispatch({ type: 'deploy_run' })}
-          >
-            <span>
-              <span className="hv-label-full">LAUNCH RAID →</span>
-              <span className="hv-label-short">LAUNCH →</span>
-            </span>
-          </button>
-        </div>
-      </header>
-
-      {/* TAB CONTENT */}
-      <main className="hv-hub-body">
-        {/* TAB 1: UNIFIED LOADOUT + INLINE FORGE */}
-        {activeTab === 'loadout' && (
-          <div className="hv-loadout-grid">
-            {/* LEFT PANE: CLASS + WHITE KNIGHT & WARHORSE STAGE + 4 SLOT TILES */}
-            <section className="hv-paperdoll-stage hv-halftone-accent">
-              <div style={{ position: 'relative', zIndex: 2 }}>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  {CLASSES.map((cls) => {
-                    const unlocked = save.unlockedClasses.includes(cls.id);
-                    const active = save.selectedClassId === cls.id;
-                    return (
-                      <button
-                        key={cls.id}
-                        type="button"
-                        className={`hv-btn hv-btn--sm ${active ? 'hv-btn--gold' : ''}`}
-                        disabled={!unlocked}
-                        title={unlocked ? cls.passiveRule.desc : cls.unlockHint ?? 'Locked'}
-                        onClick={() => handleSelectClass(cls.id)}
-                      >
-                        <span>
-                          {!unlocked ? '🔒 ' : ''}
-                          {cls.name}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="hv-class-passive-line">
-                  <strong style={{ color: selectedClass.accentColor }}>
-                    {selectedClass.baseHp} HP • {selectedClass.autoWeaponSlots} Slots:
-                  </strong>{' '}
-                  {selectedClass.passiveRule.desc}
-                </div>
-              </div>
-
-              <ComicPaperDoll
-                classId={save.selectedClassId}
-                equippedGear={save.equippedGear}
-                selectedSlot={selectedSlot}
-                onSelectSlot={setSelectedSlot}
-                bounceKey={dollBounceKey}
-              />
-
-              {/* 4 Equipped Gear Slot Tiles with Live Upgrade ↑ Indicators */}
-              <div style={{ position: 'relative', zIndex: 2 }}>
-                <div className="hv-slot-grid">
-                  {SLOTS.map(({ slot, label }) => {
-                    const eqId = save.equippedGear[slot];
-                    const def = getGearDef(eqId);
-                    const lvl = save.ownedGear[eqId]?.level ?? 1;
-                    const isSelected = selectedSlot === slot;
-                    const hasUpgrade = slotHasActionableUpgrade(slot, save);
-                    return (
-                      <button
-                        key={slot}
-                        type="button"
-                        className={`hv-slot-card ${isSelected ? 'hv-slot-card--selected' : ''}`}
-                        onClick={() => setSelectedSlot(slot)}
-                      >
-                        {hasUpgrade && (
-                          <span
-                            className="hv-upgrade-pip"
-                            title="Upgrade or Blueprint Craft Ready"
-                            aria-label="Upgrade Available"
-                          >
-                            ↑
-                          </span>
-                        )}
-                        <div className="hv-slot-card-inner">
-                          <span className="hv-slot-thumb" aria-hidden="true">
-                            <GearThumb item={def} size={22} />
-                          </span>
-                          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                            <span
-                              className="hv-display"
-                              style={{ fontSize: 10, color: isSelected ? '#FFE600' : '#9B99BF' }}
-                            >
-                              {label} • LV {lvl}/5
-                            </span>
-                            <span
-                              className="hv-display"
-                              style={{
-                                fontSize: 12.5,
-                                color: def.accentColor,
-                                lineHeight: 1.1,
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                            >
-                              {def.name}
-                            </span>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </section>
-
-            {/* RIGHT PANE: SLOT SELECTOR + INLINE-FORGE ITEM CARDS */}
-            <section className="hv-loadout-stash">
-              <div className="hv-slot-pills">
-                {SLOTS.map(({ slot, label }) => {
-                  const hasUpgrade = slotHasActionableUpgrade(slot, save);
-                  return (
-                    <button
-                      key={slot}
-                      type="button"
-                      className={`hv-btn hv-btn--sm hv-slot-pill-btn ${
-                        selectedSlot === slot ? 'hv-btn--cyan' : ''
-                      }`}
-                      onClick={() => setSelectedSlot(slot)}
-                    >
-                      <span>
-                        {label}
-                        {hasUpgrade && <span className="hv-pill-up">↑</span>}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="hv-gear-list">{slotItems.map(renderStructuredGearCard)}</div>
-
-              <div className="hv-panel-flat hv-loadout-deploy-footer">
-                <div>
-                  <div className="hv-display" style={{ fontSize: 15, color: '#00F5A0' }}>
-                    {LEVEL1_MAP.name}
-                  </div>
-                  <div style={{ fontSize: 12, color: '#C8C6E8' }}>
-                    Boss: {BOSS_BAILIFF.name} • {LEVEL1_MAP.subtitle}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="hv-btn hv-btn--gold hv-btn--lg"
-                  onClick={() => bridge.dispatch({ type: 'deploy_run' })}
-                >
-                  <span>LAUNCH RAID →</span>
-                </button>
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* TAB 2: RAID (Ashwood Citadel Map & FRANKENSTEIN Preview) */}
-        {activeTab === 'raid' && (
-          <div className="hv-hub-two-col">
-            <section className="hv-item-card hv-halftone-accent" style={{ gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                <div>
-                  <div className="hv-display" style={{ fontSize: 20, color: '#FFE600' }}>
-                    {LEVEL1_MAP.name}
-                  </div>
-                  <div style={{ fontSize: 12, color: '#00F5A0', fontWeight: 700 }}>
-                    {LEVEL1_MAP.subtitle}
-                  </div>
-                </div>
-                <span className="hv-tag hv-tag--spark">4.5–5 MIN</span>
-              </div>
-
-              <svg
-                viewBox="0 0 260 210"
-                style={{
-                  width: '100%',
-                  maxHeight: 165,
-                  background: '#132018',
-                  border: '3px solid #0B0A14',
-                }}
-                aria-label={`${LEVEL1_MAP.name} Tactical Map`}
-              >
-                {LEVEL1_MAP.zones.map((z) => (
-                  <rect
-                    key={z.id}
-                    x={z.x / 10}
-                    y={z.y / 10}
-                    width={z.width / 10}
-                    height={z.height / 10}
-                    fill={z.floorTint ?? '#1A2B20'}
-                    stroke={z.accentStripeColor ?? '#2E4A38'}
-                    strokeWidth="1.4"
-                    fillOpacity="0.88"
-                  />
-                ))}
-                {LEVEL1_MAP.obstacles.map((o) => {
-                  const sprite = o.propSprite;
-                  if (o.shape === 'circle') {
-                    const isTree = sprite === 'prop_tree';
-                    return (
-                      <circle
-                        key={o.id}
-                        cx={o.x / 10}
-                        cy={o.y / 10}
-                        r={(o.radius ?? 44) / 10}
-                        fill={isTree ? '#1D5E3B' : '#0B0A14'}
-                        stroke={isTree ? '#0B120E' : '#3B3A5C'}
-                        strokeWidth="1.2"
-                      />
-                    );
-                  }
-                  const isCastle = sprite === 'prop_castle';
-                  const isCottage = sprite === 'prop_cottage';
-                  const fill = o.vaultableByDash
-                    ? '#00F0FF'
-                    : isCastle
-                      ? '#3A3A58'
-                      : isCottage
-                        ? '#7C5332'
-                        : '#0B0A14';
-                  const stroke = isCastle ? '#FFE600' : isCottage ? '#FFB703' : '#0B0A14';
-                  return (
-                    <rect
-                      key={o.id}
-                      x={(o.x - (o.width ?? 60) / 2) / 10}
-                      y={(o.y - (o.height ?? 40) / 2) / 10}
-                      width={(o.width ?? 60) / 10}
-                      height={(o.height ?? 40) / 10}
-                      fill={fill}
-                      stroke={stroke}
-                      strokeWidth={isCastle ? '1.8' : '1'}
-                      fillOpacity={o.vaultableByDash ? 0.65 : 1}
-                    />
-                  );
-                })}
-                {LEVEL1_MAP.interactables.map((inter) => (
-                  <circle
-                    key={inter.id}
-                    cx={inter.x / 10}
-                    cy={inter.y / 10}
-                    r={inter.kind === 'EXTRACTION_PAD' ? 11 : inter.kind === 'RISK_SHRINE' ? 7 : 3.8}
-                    fill={
-                      inter.kind === 'EXTRACTION_PAD'
-                        ? '#00F5A0'
-                        : inter.kind === 'RISK_SHRINE'
-                          ? '#FF1E6E'
-                          : '#FFE600'
-                    }
-                    stroke="#0B0A14"
-                    strokeWidth="1.5"
-                  />
-                ))}
-              </svg>
-
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11.5 }}>
-                <span style={{ color: '#FFE600' }}>■ Castle</span>
-                <span style={{ color: '#FFB703' }}>■ Cottages</span>
-                <span style={{ color: '#2ECC71' }}>● Forest</span>
-                <span style={{ color: '#00F5A0' }}>● Center Rift</span>
-                <span style={{ color: '#FF1E6E' }}>● Runic Well</span>
-                <span style={{ color: '#00F0FF' }}>▬ Vault Rails</span>
-              </div>
-
-              <div style={{ fontSize: 12.5, color: '#DFDDF7', lineHeight: 1.4 }}>
-                <strong>2:30 Portal:</strong> Hold 4s to bank <strong>100%</strong> shards.{' '}
-                <strong>4:00 Boss:</strong> Defeat for <strong>2× Shards + Boss Core</strong>.
-                Equipped gear is never lost.
-              </div>
-            </section>
-
-            <section className="hv-item-card" style={{ gap: 10 }}>
-              <div>
-                <div className="hv-display" style={{ fontSize: 12, color: '#FF1E6E' }}>
-                  DISTRICT BOSS • 4:00
-                </div>
-                <div className="hv-display" style={{ fontSize: 22, color: '#FFE600' }}>
-                  {BOSS_BAILIFF.name}
-                </div>
-                <div style={{ fontSize: 12.5, color: '#C8C6E8' }}>{BOSS_BAILIFF.subtitle}</div>
-              </div>
-
-              <div className="hv-summary-box">
-                <div className="hv-kv-row">
-                  <span>Undead Horde</span>
-                  <strong style={{ color: '#00F5A0' }}>Zombies, Vampires, Ghouls &amp; Plague</strong>
-                </div>
-                <div className="hv-kv-row">
-                  <span>Boss Vitality</span>
-                  <strong style={{ color: '#FF1E6E' }}>{BOSS_BAILIFF.maxHp.toLocaleString()} HP (2 Phases)</strong>
-                </div>
-                <div className="hv-kv-row">
-                  <span>Boss Reward</span>
-                  <strong style={{ color: '#FFE600' }}>2× Shards + {BOSS_BAILIFF.bossCoreReward} Core + Hex-Broker</strong>
-                </div>
-              </div>
-
-              <div className="hv-summary-box hv-tabular">
-                <div className="hv-display" style={{ fontSize: 12, color: '#00F0FF' }}>
-                  BEST RECORD
-                </div>
-                <div className="hv-kv-row">
-                  <span>Raids / Extracted</span>
-                  <strong>
-                    {save.bestRunStats.runsPlayed} / {save.bestRunStats.extractionsCompleted}
-                  </strong>
-                </div>
-                <div className="hv-kv-row">
-                  <span>Bosses Defeated</span>
-                  <strong style={{ color: '#FFE600' }}>{save.bestRunStats.bossesDefeated}</strong>
-                </div>
-                <div className="hv-kv-row">
-                  <span>Best Kills / Shards</span>
-                  <strong>
-                    {save.bestRunStats.bestKills} / ◆ {save.bestRunStats.bestShardsInRun}
-                  </strong>
-                </div>
-              </div>
-
               <button
                 type="button"
-                className="hv-btn hv-btn--gold hv-btn--lg"
-                style={{ marginTop: 'auto', width: '100%' }}
+                className="hv-btn hv-btn--sm hv-camp-quick-btn"
+                onClick={() => openDrawer('stables')}
+              >
+                <span>🐴 STABLES</span>
+              </button>
+              <button
+                type="button"
+                className="hv-btn hv-btn--sm hv-camp-quick-btn"
+                onClick={() => openDrawer('deeds')}
+              >
+                <span>⚙ DEEDS</span>
+              </button>
+              <button
+                type="button"
+                className="hv-btn hv-btn--sm hv-btn--gold hv-camp-play-btn"
                 onClick={() => bridge.dispatch({ type: 'deploy_run' })}
               >
-                <span>LAUNCH RAID →</span>
+                <span>⚔ PLAY →</span>
               </button>
-            </section>
-          </div>
-        )}
+            </div>
+          </header>
 
-        {/* TAB 3: SETTINGS & DEEDS */}
-        {activeTab === 'settings' && (
-          <div className="hv-hub-two-col">
-            <section className="hv-item-card" style={{ gap: 8 }}>
-              <div className="hv-display" style={{ fontSize: 18, color: '#FFE600' }}>
-                DEEDS ({save.deedsCompleted.length}/{DEEDS.length})
-              </div>
-              {DEEDS.map((deed) => {
-                const done = save.deedsCompleted.includes(deed.id);
-                return (
-                  <div
-                    key={deed.id}
-                    style={{
-                      background: '#121120',
-                      border: `2.5px solid ${done ? '#00F5A0' : '#0B0A14'}`,
-                      padding: '8px 10px',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 8,
-                    }}
-                  >
-                    <div>
-                      <div className="hv-display" style={{ fontSize: 13.5, color: done ? '#00F5A0' : '#F8F7FF' }}>
-                        {done ? '✓ ' : ''}
-                        {deed.name}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: '#B8B6DA' }}>{deed.description}</div>
+          {/* Subtle Walk Hint (auto-fades 6s after first movement) */}
+          {walkHintVisible && (
+            <div className="hv-camp-hint" aria-live="polite">
+              <span className="hv-unskew">
+                {isTouch
+                  ? 'Drag left to walk • Approach landmarks to open'
+                  : 'WASD move • SPACE dash • Walk to landmarks or press [E]'}
+              </span>
+            </div>
+          )}
+
+          {/* Contextual Bottom-Center Station Prompt */}
+          {activeCampStation !== null && (
+            <div className="hv-camp-prompt-wrap" data-ui-interactive="true">
+              {activeCampStation === 'raid_gate' ? (
+                <div className="hv-camp-gate-card">
+                  <div className="hv-unskew hv-camp-gate-inner">
+                    <div className="hv-display" style={{ fontSize: 15, color: '#00F5A0' }}>
+                      ⚔ ENTERING ASHWOOD CITADEL...
                     </div>
-                    <span className={`hv-tag ${done ? 'hv-tag--spark' : 'hv-tag--kinetic'}`}>
-                      {deed.rewardType === 'shards'
-                        ? `+${deed.rewardAmount ?? 0} ◆`
-                        : deed.rewardType === 'class'
-                          ? 'CLASS'
-                          : 'BLUEPRINT'}
-                    </span>
+                    <div className="hv-camp-gate-track" aria-label="Raid Gate Progress">
+                      <div
+                        className="hv-camp-gate-fill"
+                        style={{ width: `${Math.round(Math.max(0.06, campGateProgress) * 100)}%` }}
+                      />
+                    </div>
                   </div>
-                );
-              })}
-            </section>
-
-            <section className="hv-item-card" style={{ gap: 10 }}>
-              <div className="hv-display" style={{ fontSize: 18, color: '#00F0FF' }}>
-                VISUAL &amp; AUDIO SETTINGS
-              </div>
-
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
-                  <span>Player VFX Opacity</span>
-                  <span style={{ color: '#00F0FF' }}>
-                    {Math.round(save.settings.playerVfxOpacity * 100)}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0.1}
-                  max={1}
-                  step={0.05}
-                  value={save.settings.playerVfxOpacity}
-                  onChange={(e) => patchSettings({ playerVfxOpacity: Number(e.target.value) })}
-                />
-              </label>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 13, fontWeight: 700 }}>Damage Numbers</span>
-                <div style={{ display: 'flex', gap: 5 }}>
-                  {(['all', 'crits', 'off'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      className={`hv-btn hv-btn--sm ${save.settings.damageNumbers === mode ? 'hv-btn--cyan' : ''}`}
-                      onClick={() => patchSettings({ damageNumbers: mode })}
-                    >
-                      <span>{mode}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 13, fontWeight: 700 }}>Ben-Day Halftone</span>
-                <div style={{ display: 'flex', gap: 5 }}>
-                  {(['full', 'subtle', 'off'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      className={`hv-btn hv-btn--sm ${save.settings.halftoneIntensity === mode ? 'hv-btn--cyan' : ''}`}
-                      onClick={() => patchSettings({ halftoneIntensity: mode })}
-                    >
-                      <span>{mode}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {(
-                [
-                  ['reducedFlash', 'Reduced Flash'],
-                  ['screenShake', 'Screen Shake'],
-                  ['autoCastActives', 'Auto-Cast Skills'],
-                  ['muted', 'Mute Audio'],
-                ] as const
-              ).map(([key, label]) => {
-                const active = save.settings[key];
-                return (
-                  <div
-                    key={key}
-                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
+                  <button
+                    type="button"
+                    className="hv-btn hv-btn--sm hv-btn--gold"
+                    onClick={() => bridge.dispatch({ type: 'deploy_run' })}
                   >
-                    <span style={{ fontSize: 13, fontWeight: 700 }}>{label}</span>
+                    <span>ENTER NOW →</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className={`hv-camp-prompt hv-camp-prompt--${activeCampStation}`}
+                  onClick={() => openDrawer(activeCampStation)}
+                >
+                  <span className="hv-unskew hv-camp-prompt-inner">
+                    {!isTouch && <span className="hv-camp-key">E</span>}
+                    <span className="hv-display" style={{ fontSize: 16 }}>
+                      {activeCampStation === 'armory'
+                        ? 'ARMORY & FORGE'
+                        : activeCampStation === 'stables'
+                          ? 'STABLES & CLASSES'
+                          : 'DEEDS & SETTINGS'}
+                    </span>
+                    {activeCampStation === 'armory' && hasAnyUpgrade && (
+                      <span className="hv-camp-upgrade-tag">↑ UPGRADE READY</span>
+                    )}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Lightweight Touch Controls in Live Camp */}
+          {isTouch && (
+            <CampTouchControls
+              snapshot={snapshot}
+              touchAdapter={touchAdapter}
+              onPlayerMove={startHintFadeCountdown}
+            />
+          )}
+        </>
+      )}
+
+      {/* ===================================================================
+          SLEEK COMIC STATION DRAWER MODAL (activeDrawer !== null)
+          =================================================================== */}
+      {activeDrawer !== null && (
+        <div
+          className="hv-modal-backdrop hv-camp-drawer-backdrop"
+          data-ui-interactive="true"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Camp Station Drawer"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeDrawer();
+          }}
+        >
+          <div className="hv-camp-drawer">
+            {/* Drawer Header: Station Switch Tabs + Currencies + Back to Camp */}
+            <header className="hv-camp-drawer-head">
+              <div className="hv-camp-drawer-tabs">
+                <button
+                  type="button"
+                  className={`hv-btn hv-btn--sm ${activeDrawer === 'armory' ? 'hv-btn--gold' : ''}`}
+                  onClick={() => setActiveDrawer('armory')}
+                >
+                  <span>
+                    ⚒ ARMORY
+                    {hasAnyUpgrade && <span className="hv-pill-up">↑</span>}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`hv-btn hv-btn--sm ${activeDrawer === 'stables' ? 'hv-btn--cyan' : ''}`}
+                  onClick={() => setActiveDrawer('stables')}
+                >
+                  <span>🐴 STABLES</span>
+                </button>
+                <button
+                  type="button"
+                  className={`hv-btn hv-btn--sm ${activeDrawer === 'deeds' ? 'hv-btn--violet' : ''}`}
+                  onClick={() => setActiveDrawer('deeds')}
+                >
+                  <span>⚙ DEEDS</span>
+                </button>
+              </div>
+
+              <div className="hv-camp-drawer-right">
+                <span className="hv-currency-pill hv-camp-pill hv-tabular">
+                  <span className="hv-unskew" style={{ color: '#FFE600' }}>
+                    ◆ {save.shards}
+                  </span>
+                </span>
+                <span className="hv-currency-pill hv-camp-pill hv-tabular">
+                  <span className="hv-unskew" style={{ color: '#FF1E6E' }}>
+                    ⬡ {save.bossCores}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="hv-btn hv-btn--sm hv-btn--magenta"
+                  onClick={closeDrawer}
+                >
+                  <span>
+                    <span className="hv-label-full">✕ BACK TO CAMP [ESC]</span>
+                    <span className="hv-label-short">✕ CAMP</span>
+                  </span>
+                </button>
+              </div>
+            </header>
+
+            {/* Drawer Body */}
+            <div className="hv-camp-drawer-body">
+              {/* DRAWER 1: ARMORY & INLINE FORGE */}
+              {activeDrawer === 'armory' && (
+                <div className="hv-armory-wrap">
+                  <div className="hv-slot-pills">
+                    {SLOTS.map(({ slot, label }) => {
+                      const eqDef = getGearDef(save.equippedGear[slot]);
+                      const eqLv = save.ownedGear[eqDef.id]?.level ?? 1;
+                      const hasUpgrade = slotHasActionableUpgrade(slot, save);
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          className={`hv-btn hv-btn--sm hv-slot-pill-btn ${
+                            selectedSlot === slot ? 'hv-btn--cyan' : ''
+                          }`}
+                          onClick={() => setSelectedSlot(slot)}
+                        >
+                          <span>
+                            {label} <small style={{ opacity: 0.78 }}>L{eqLv}</small>
+                            {hasUpgrade && <span className="hv-pill-up">↑</span>}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="hv-armory-cards">
+                    {slotItems.map(renderStructuredGearCard)}
+                  </div>
+                </div>
+              )}
+
+              {/* DRAWER 2: STABLES & CLASSES */}
+              {activeDrawer === 'stables' && (
+                <div className="hv-stables-grid">
+                  {/* Left: Hero Knight + Armored Warhorse Showcase */}
+                  <section className="hv-stables-stage hv-halftone-accent">
+                    <div key={dollBounceKey} className="hv-doll-svg-wrap hv-doll-bounce">
+                      <svg
+                        className="hv-doll-burst"
+                        viewBox="0 0 320 240"
+                        preserveAspectRatio="xMidYMid slice"
+                        aria-hidden="true"
+                      >
+                        <polygon
+                          points="160,8 184,56 244,24 222,78 296,94 236,130 286,184 218,176 212,232 160,196 108,232 102,176 34,184 84,130 24,94 98,78 76,24 136,56"
+                          fill={selectedClass.accentColor}
+                          stroke="#0B0A14"
+                          strokeWidth="3"
+                        />
+                      </svg>
+                      <div className="hv-doll-ground" aria-hidden="true" />
+                      <img
+                        src={PREVIEW_ASSETS.warhorse}
+                        alt={equippedMount.name}
+                        className={`hv-doll-warhorse hv-doll-warhorse--focus ${
+                          equippedMount.id === 'gale_manta' ? 'hv-doll-warhorse--spectral' : ''
+                        }`}
+                        draggable={false}
+                      />
+                      <img
+                        src={PREVIEW_ASSETS.knight}
+                        alt={selectedClass.name}
+                        className="hv-doll-knight"
+                        draggable={false}
+                      />
+                    </div>
+                    <div className="hv-class-passive-line" style={{ marginTop: 8 }}>
+                      <strong style={{ color: selectedClass.accentColor }}>
+                        {selectedClass.name} ({selectedClass.baseHp} HP • {selectedClass.autoWeaponSlots} Slots):
+                      </strong>{' '}
+                      {selectedClass.passiveRule.desc}
+                    </div>
+                  </section>
+
+                  {/* Right: Hero Class Cards + Warhorse Mount Switcher */}
+                  <section className="hv-stables-list">
+                    <div className="hv-display" style={{ fontSize: 15, color: '#00F0FF' }}>
+                      HERO CLASSES
+                    </div>
+                    <div className="hv-class-cards">
+                      {CLASSES.map((cls) => {
+                        const unlocked = save.unlockedClasses.includes(cls.id);
+                        const active = save.selectedClassId === cls.id;
+                        return (
+                          <button
+                            key={cls.id}
+                            type="button"
+                            className={`hv-class-card ${active ? 'hv-class-card--active' : ''} ${
+                              !unlocked ? 'hv-class-card--locked' : ''
+                            }`}
+                            disabled={!unlocked}
+                            onClick={() => handleSelectClass(cls.id)}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                              <span className="hv-display" style={{ fontSize: 16, color: cls.accentColor }}>
+                                {!unlocked ? '🔒 ' : ''}
+                                {cls.name}
+                              </span>
+                              <span className="hv-stat-pill hv-tabular">
+                                {cls.baseHp} HP • {cls.autoWeaponSlots} Slots
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12, color: '#DFDDF7', marginTop: 3 }}>
+                              {unlocked ? cls.passiveRule.desc : cls.unlockHint ?? 'Locked'}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="hv-display" style={{ fontSize: 15, color: '#FFE600', marginTop: 4 }}>
+                      WARHORSE MOUNT
+                    </div>
+                    <div className="hv-gear-list">
+                      {mountItems.map(renderStructuredGearCard)}
+                    </div>
+                  </section>
+                </div>
+              )}
+
+              {/* DRAWER 3: DEEDS, RAID RECORD & SETTINGS */}
+              {activeDrawer === 'deeds' && (
+                <div className="hv-hub-two-col">
+                  <section className="hv-item-card" style={{ gap: 8 }}>
+                    <div className="hv-display" style={{ fontSize: 16, color: '#FFE600' }}>
+                      RAID RECORD
+                    </div>
+                    <div className="hv-record-strip hv-tabular">
+                      <div className="hv-record-cell">
+                        <span>RUNS</span>
+                        <strong>{save.bestRunStats.runsPlayed}</strong>
+                      </div>
+                      <div className="hv-record-cell">
+                        <span>EXTRACTED</span>
+                        <strong style={{ color: '#00F5A0' }}>
+                          {save.bestRunStats.extractionsCompleted}
+                        </strong>
+                      </div>
+                      <div className="hv-record-cell">
+                        <span>BEST KILLS</span>
+                        <strong style={{ color: '#00F0FF' }}>{save.bestRunStats.bestKills}</strong>
+                      </div>
+                      <div className="hv-record-cell">
+                        <span>BOSS KILLS</span>
+                        <strong style={{ color: '#FFE600' }}>{save.bestRunStats.bossesDefeated}</strong>
+                      </div>
+                    </div>
+
+                    <div className="hv-display" style={{ fontSize: 15, color: '#A855F7', marginTop: 4 }}>
+                      DEEDS ({save.deedsCompleted.length}/{DEEDS.length})
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {DEEDS.map((deed) => {
+                        const done = save.deedsCompleted.includes(deed.id);
+                        return (
+                          <div
+                            key={deed.id}
+                            style={{
+                              background: '#121120',
+                              border: `2px solid ${done ? '#00F5A0' : '#0B0A14'}`,
+                              padding: '6px 9px',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: 8,
+                            }}
+                          >
+                            <div>
+                              <div
+                                className="hv-display"
+                                style={{ fontSize: 13, color: done ? '#00F5A0' : '#F8F7FF' }}
+                              >
+                                {done ? '✓ ' : ''}
+                                {deed.name}
+                              </div>
+                              <div style={{ fontSize: 11.5, color: '#B8B6DA' }}>{deed.description}</div>
+                            </div>
+                            <span className={`hv-tag ${done ? 'hv-tag--spark' : 'hv-tag--kinetic'}`}>
+                              {deed.rewardType === 'shards'
+                                ? `+${deed.rewardAmount ?? 0} ◆`
+                                : deed.rewardType === 'class'
+                                  ? 'CLASS'
+                                  : 'BP'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
                     <button
                       type="button"
-                      className={`hv-btn hv-btn--sm ${active ? 'hv-btn--emerald' : ''}`}
-                      onClick={() => patchSettings({ [key]: !active })}
+                      className="hv-btn hv-btn--gold"
+                      style={{ marginTop: 'auto', width: '100%' }}
+                      onClick={() => bridge.dispatch({ type: 'deploy_run' })}
                     >
-                      <span>{active ? 'ON' : 'OFF'}</span>
+                      <span>⚔ LAUNCH RAID →</span>
                     </button>
-                  </div>
-                );
-              })}
+                  </section>
 
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
-                  <span>Master Volume</span>
-                  <span style={{ color: '#FFE600' }}>
-                    {Math.round(save.settings.masterVolume * 100)}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={save.settings.masterVolume}
-                  onChange={(e) => patchSettings({ masterVolume: Number(e.target.value) })}
-                />
-              </label>
+                  <section className="hv-item-card" style={{ gap: 9 }}>
+                    <div className="hv-display" style={{ fontSize: 16, color: '#00F0FF' }}>
+                      SETTINGS
+                    </div>
 
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
-                  <span>SFX Volume</span>
-                  <span style={{ color: '#FFE600' }}>
-                    {Math.round(save.settings.sfxVolume * 100)}%
-                  </span>
+                    {(
+                      [
+                        ['muted', 'Mute Audio'],
+                        ['autoCastActives', 'Auto-Cast Actives'],
+                        ['reducedFlash', 'Reduced Flash'],
+                        ['screenShake', 'Screen Shake'],
+                      ] as const
+                    ).map(([key, label]) => {
+                      const active = save.settings[key];
+                      return (
+                        <div
+                          key={key}
+                          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
+                        >
+                          <span style={{ fontSize: 13, fontWeight: 700 }}>{label}</span>
+                          <button
+                            type="button"
+                            className={`hv-btn hv-btn--sm ${active ? 'hv-btn--emerald' : ''}`}
+                            onClick={() => patchSettings({ [key]: !active })}
+                          >
+                            <span>{active ? 'ON' : 'OFF'}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700 }}>Halftone</span>
+                      <div style={{ display: 'flex', gap: 5 }}>
+                        {(['full', 'subtle', 'off'] as const).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            className={`hv-btn hv-btn--sm ${save.settings.halftoneIntensity === mode ? 'hv-btn--cyan' : ''}`}
+                            onClick={() => patchSettings({ halftoneIntensity: mode })}
+                          >
+                            <span>{mode}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700 }}>Damage Numbers</span>
+                      <div style={{ display: 'flex', gap: 5 }}>
+                        {(['all', 'crits', 'off'] as const).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            className={`hv-btn hv-btn--sm ${save.settings.damageNumbers === mode ? 'hv-btn--cyan' : ''}`}
+                            onClick={() => patchSettings({ damageNumbers: mode })}
+                          >
+                            <span>{mode}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>
+                        <span>Skill VFX Opacity</span>
+                        <span style={{ color: '#00F0FF' }}>
+                          {Math.round(save.settings.playerVfxOpacity * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={1}
+                        step={0.05}
+                        value={save.settings.playerVfxOpacity}
+                        onChange={(e) => patchSettings({ playerVfxOpacity: Number(e.target.value) })}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>
+                        <span>Master Volume</span>
+                        <span style={{ color: '#FFE600' }}>
+                          {Math.round(save.settings.masterVolume * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={save.settings.masterVolume}
+                        onChange={(e) => patchSettings({ masterVolume: Number(e.target.value) })}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>
+                        <span>SFX Volume</span>
+                        <span style={{ color: '#FFE600' }}>
+                          {Math.round(save.settings.sfxVolume * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={save.settings.sfxVolume}
+                        onChange={(e) => patchSettings({ sfxVolume: Number(e.target.value) })}
+                      />
+                    </label>
+                  </section>
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={save.settings.sfxVolume}
-                  onChange={(e) => patchSettings({ sfxVolume: Number(e.target.value) })}
-                />
-              </label>
-            </section>
+              )}
+            </div>
           </div>
-        )}
-      </main>
+        </div>
+      )}
     </div>
   );
 };

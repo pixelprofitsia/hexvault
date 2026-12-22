@@ -51,8 +51,12 @@ export class TelegraphRenderer {
     const halftoneOn = settings.halftoneIntensity !== 'off';
     const vfxCap = settings.playerVfxOpacity;
 
-    // 1. Extraction Pad & Risk Shrine (projected 2:1 isometric ground runes)
-    this.drawInteractables(world, g, halftoneOn);
+    // 1. Extraction Pad & Risk Shrine (or Walkable Camp Sanctuary stations + warm hearth firelight!)
+    if (world.map.isCamp) {
+      this.drawCampSanctuaryFloor(world, g, halftoneOn);
+    } else {
+      this.drawInteractables(world, g, halftoneOn);
+    }
 
     // 2. Boss 560u Soft Containment Ring (2:1 isometric ellipse + 24 clock ticks)
     if (world.boss.active) {
@@ -137,6 +141,140 @@ export class TelegraphRenderer {
       ],
       true,
     );
+  }
+
+  /**
+   * Renders the living *Halls of Torment*-style Campfire Sanctuary ground rings:
+   * - Warm pulsing amber-gold hearth light around the central Campfire (700, 580)
+   * - Subtle anvil ember glow beside the West Armory rack (405, 575)
+   * - Interactive 2:1 isometric rings for all 4 camp stations + Raid Gate channel progress arc!
+   */
+  private drawCampSanctuaryFloor(world: ISimWorld, g: Graphics, halftoneOn: boolean): void {
+    const steppedSpin = Math.floor(this.clock * 12) * 0.12;
+    const firePulse = 0.94 + 0.08 * Math.sin(this.clock * 7.5) + 0.04 * Math.sin(this.clock * 15.2);
+
+    // 1. Central Campfire warm hearth light pool at (700, 580)
+    const fIx = worldToIsoX(700, 580);
+    const fIy = worldToIsoY(700, 580);
+    g.ellipse(fIx, fIy, 165 * ISO_ELLIPSE_RX * firePulse, 165 * ISO_ELLIPSE_RY * firePulse).fill({
+      color: 0xff8c1a,
+      alpha: 0.08,
+    });
+    g.ellipse(fIx, fIy, 98 * ISO_ELLIPSE_RX * firePulse, 98 * ISO_ELLIPSE_RY * firePulse).fill({
+      color: 0xffb703,
+      alpha: 0.13,
+    });
+    g.ellipse(fIx, fIy, 48 * ISO_ELLIPSE_RX, 48 * ISO_ELLIPSE_RY).fill({
+      color: 0xffe600,
+      alpha: 0.15,
+    });
+
+    // 2. Subtle warm forge ember glow under West Armory display rack (405, 575)
+    const aIx = worldToIsoX(405, 575);
+    const aIy = worldToIsoY(405, 575);
+    const anvilPulse = 0.9 + 0.1 * Math.sin(this.clock * 5.4);
+    g.ellipse(aIx, aIy, 52 * ISO_ELLIPSE_RX * anvilPulse, 52 * ISO_ELLIPSE_RY * anvilPulse).fill({
+      color: 0xff7a00,
+      alpha: 0.14,
+    });
+
+    // 3. Interactive 2:1 Isometric Station Rings (`armory`, `stables`, `deeds`, `raid_gate`)
+    const stations = world.map.campStations;
+    if (!stations) return;
+
+    for (let i = 0; i < stations.length; i++) {
+      const st = stations[i]!;
+      const ix = worldToIsoX(st.x, st.y);
+      const iy = worldToIsoY(st.x, st.y);
+      const rx = st.radius * ISO_ELLIPSE_RX;
+      const ry = st.radius * ISO_ELLIPSE_RY;
+      const accent = hexToNumber(st.accentColor, COMIC_PALETTE.goldNum);
+      const isActive = world.activeCampStation === st.kind;
+      const idleBreath = 0.94 + 0.06 * Math.sin(this.clock * 3.8 + i * 1.4);
+
+      if (st.kind === 'raid_gate') {
+        // Dramatic glowing emerald-gold descent circle in front of the North Castle Keep
+        g.ellipse(ix, iy, rx + 7, ry + 4)
+          .fill({ color: 0x0b261d, alpha: isActive ? 0.85 : 0.65 })
+          .stroke({ width: 4, color: COMIC_PALETTE.inkNum });
+
+        g.ellipse(ix, iy, rx, ry)
+          .fill({ color: COMIC_PALETTE.emeraldNum, alpha: isActive ? 0.24 : 0.1 })
+          .stroke({ width: isActive ? 3.8 : 2.8, color: accent, alpha: isActive ? 0.98 : 0.78 });
+
+        g.ellipse(ix, iy, rx * 0.72 * idleBreath, ry * 0.72 * idleBreath).stroke({
+          width: 2.2,
+          color: COMIC_PALETTE.goldNum,
+          alpha: isActive ? 0.92 : 0.52,
+        });
+
+        // Spinning halftone runes
+        const dotCount = halftoneOn ? 14 : 7;
+        for (let d = 0; d < dotCount; d++) {
+          const a = steppedSpin + (d * Math.PI * 2) / dotCount;
+          const wx = st.x + Math.cos(a) * (st.radius * 0.84);
+          const wy = st.y + Math.sin(a) * (st.radius * 0.84);
+          g.circle(worldToIsoX(wx, wy), worldToIsoY(wx, wy), d % 2 === 0 ? 3.8 : 2.2).fill({
+            color: d % 2 === 0 ? COMIC_PALETTE.emeraldNum : COMIC_PALETTE.goldNum,
+            alpha: isActive ? 0.92 : 0.62,
+          });
+        }
+
+        // Rising light shafts beckoning player north into Ashwood Citadel
+        for (let s = -1; s <= 1; s++) {
+          const sx = ix + s * (rx * 0.32);
+          const h = s === 0 ? (isActive ? 132 : 98) : isActive ? 88 : 62;
+          g.moveTo(sx, iy)
+            .lineTo(sx, iy - h)
+            .stroke({
+              width: s === 0 ? 3.5 : 2,
+              color: s === 0 ? COMIC_PALETTE.paperWhiteNum : COMIC_PALETTE.emeraldNum,
+              alpha: isActive ? 0.68 : 0.36,
+            });
+        }
+
+        // Live radial channel progress arc driven by `world.campGateProgress` (0 -> 1)
+        if (world.campGateProgress > 0.01) {
+          const clamped = Math.min(1, world.campGateProgress);
+          const start = -Math.PI * 0.75;
+          const end = start + clamped * Math.PI * 2;
+          g.ellipse(ix, iy, rx * clamped, ry * clamped).fill({
+            color: COMIC_PALETTE.emeraldNum,
+            alpha: 0.3,
+          });
+          this.traceIsoArc(g, st.x, st.y, st.radius + 10, start, end, 32);
+          g.stroke({ width: 7.5, color: COMIC_PALETTE.inkNum, cap: 'round' });
+          this.traceIsoArc(g, st.x, st.y, st.radius + 10, start, end, 32);
+          g.stroke({ width: 4.5, color: COMIC_PALETTE.goldNum, cap: 'round' });
+        }
+      } else {
+        // Armory, Stables, Deeds interactive 2:1 isometric rings
+        g.ellipse(ix, iy, rx + 4, ry + 2.5)
+          .fill({ color: accent, alpha: isActive ? 0.2 : 0.06 })
+          .stroke({ width: isActive ? 5 : 3.5, color: COMIC_PALETTE.inkNum, alpha: 0.78 });
+
+        g.ellipse(ix, iy, rx, ry).stroke({
+          width: isActive ? 3.4 : 2.2,
+          color: accent,
+          alpha: isActive ? 0.98 : 0.64,
+        });
+
+        if (isActive) {
+          // Bright double-ring highlight when player steps into station
+          g.ellipse(ix, iy, rx * 0.82, ry * 0.82).stroke({
+            width: 2.2,
+            color: COMIC_PALETTE.paperWhiteNum,
+            alpha: 0.88,
+          });
+        } else {
+          g.ellipse(ix, iy, rx * 0.86 * idleBreath, ry * 0.86 * idleBreath).stroke({
+            width: 1.5,
+            color: accent,
+            alpha: 0.35,
+          });
+        }
+      }
+    }
   }
 
   private drawInteractables(world: ISimWorld, g: Graphics, halftoneOn: boolean): void {

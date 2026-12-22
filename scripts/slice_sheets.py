@@ -72,15 +72,37 @@ SHEET_SPECS: Tuple[SheetSpec, ...] = (
         ),
     ),
     SheetSpec(
+        filename="sheet_01b_white_knight_left.jpg",
+        cols=2,
+        rows=2,
+        mode="standard",
+        cells=(
+            CellSpec("hero_knight_idle_left", 0, 0, 148, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+            CellSpec("hero_knight_dash_left", 1, 0, 148, 0.5, 0.56, bake_flash=True, interior_bg_min_area=24),
+        ),
+    ),
+    SheetSpec(
         filename="sheet_02_white_warhorse.jpg",
         cols=2,
         rows=2,
         mode="standard",
         cells=(
-            CellSpec("mount_horse_1", 0, 0, 196, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24, preview_name="preview_warhorse.png", preview_max_dim=320),
-            CellSpec("mount_horse_2", 1, 0, 196, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
-            CellSpec("mount_mounted_1", 0, 1, 210, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
-            CellSpec("mount_mounted_2", 1, 1, 210, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+            CellSpec("mount_horse_1", 0, 0, 186, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24, preview_name="preview_warhorse.png", preview_max_dim=320),
+            CellSpec("mount_horse_2", 1, 0, 186, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+            CellSpec("mount_mounted_1", 0, 1, 194, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+            CellSpec("mount_mounted_2", 1, 1, 194, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+        ),
+    ),
+    SheetSpec(
+        filename="sheet_02b_white_warhorse_left.jpg",
+        cols=2,
+        rows=2,
+        mode="standard",
+        cells=(
+            CellSpec("mount_horse_1_left", 0, 0, 186, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+            CellSpec("mount_horse_2_left", 1, 0, 186, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+            CellSpec("mount_mounted_1_left", 0, 1, 194, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+            CellSpec("mount_mounted_2_left", 1, 1, 194, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
         ),
     ),
     SheetSpec(
@@ -93,8 +115,23 @@ SHEET_SPECS: Tuple[SheetSpec, ...] = (
             CellSpec("enemy_ghoul", 1, 0, 148, 0.5, 0.58, bake_flash=True, interior_bg_min_area=20),
             CellSpec("enemy_charger", 2, 0, 156, 0.5, 0.58, bake_flash=True, interior_bg_min_area=20),
             CellSpec("enemy_vampire", 0, 1, 152, 0.5, 0.56, bake_flash=True, interior_bg_min_area=20),
-            CellSpec("enemy_sentinel", 1, 1, 156, 0.5, 0.58, bake_flash=True, interior_bg_min_area=20),
+            # Sheet 03 (1,1) Sentinel faces LEFT; Sheet 03b (1,1) Sentinel faces RIGHT
+            CellSpec("enemy_sentinel_left", 1, 1, 156, 0.5, 0.58, bake_flash=True, interior_bg_min_area=20),
             CellSpec("enemy_plague", 2, 1, 152, 0.5, 0.58, bake_flash=True, interior_bg_min_area=20),
+        ),
+    ),
+    SheetSpec(
+        filename="sheet_03b_undead_horde_left.jpg",
+        cols=3,
+        rows=2,
+        mode="standard",
+        cells=(
+            CellSpec("enemy_zombie_left", 0, 0, 148, 0.5, 0.58, bake_flash=True, interior_bg_min_area=20),
+            CellSpec("enemy_ghoul_left", 1, 0, 148, 0.5, 0.58, bake_flash=True, interior_bg_min_area=20),
+            CellSpec("enemy_charger_left", 2, 0, 156, 0.5, 0.58, bake_flash=True, interior_bg_min_area=20),
+            CellSpec("enemy_vampire_left", 0, 1, 152, 0.5, 0.56, bake_flash=True, interior_bg_min_area=20),
+            CellSpec("enemy_sentinel", 1, 1, 156, 0.5, 0.58, bake_flash=True, interior_bg_min_area=20),
+            CellSpec("enemy_plague_left", 2, 1, 152, 0.5, 0.58, bake_flash=True, interior_bg_min_area=20),
         ),
     ),
     SheetSpec(
@@ -103,10 +140,22 @@ SHEET_SPECS: Tuple[SheetSpec, ...] = (
         rows=2,
         mode="standard",
         cells=(
-            CellSpec("boss_frank_idle", 0, 0, 260, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
-            CellSpec("boss_frank_windup", 1, 0, 260, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
-            CellSpec("boss_frank_slam", 0, 1, 260, 0.5, 0.58, bake_flash=True, interior_bg_min_area=32),
-            CellSpec("boss_frank_rage", 1, 1, 260, 0.5, 0.58, bake_flash=True, interior_bg_min_area=32),
+            CellSpec("boss_frank_idle", 0, 0, 232, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+            CellSpec("boss_frank_windup", 1, 0, 232, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+            CellSpec("boss_frank_slam", 0, 1, 232, 0.5, 0.58, bake_flash=True, interior_bg_min_area=32),
+            CellSpec("boss_frank_rage", 1, 1, 232, 0.5, 0.58, bake_flash=True, interior_bg_min_area=32),
+        ),
+    ),
+    SheetSpec(
+        filename="sheet_04b_frankenstein_boss_left.jpg",
+        cols=2,
+        rows=2,
+        mode="standard",
+        cells=(
+            CellSpec("boss_frank_idle_left", 0, 0, 232, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+            CellSpec("boss_frank_windup_left", 1, 0, 232, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24),
+            CellSpec("boss_frank_slam_left", 0, 1, 232, 0.5, 0.58, bake_flash=True, interior_bg_min_area=32),
+            CellSpec("boss_frank_rage_left", 1, 1, 232, 0.5, 0.58, bake_flash=True, interior_bg_min_area=32),
         ),
     ),
     SheetSpec(
@@ -611,6 +660,15 @@ def write_typescript_manifest(
 
     lines.append("};")
     lines.append("")
+    lines.append("/** Canonical right-facing base sprite key -> authentic left-facing sprite key (zero mirror hacks). */")
+    lines.append("export const LEFT_SPRITE_MAP: Readonly<Partial<Record<MedievalSpriteKey, MedievalSpriteKey>>> = {")
+    all_keys = {spec.key for spec in cell_specs}
+    for spec in cell_specs:
+        left_key = f"{spec.key}_left"
+        if not spec.key.endswith("_left") and left_key in all_keys:
+            lines.append(f"  {spec.key}: '{left_key}',")
+    lines.append("};")
+    lines.append("")
 
     OUT_TS_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_TS_PATH.write_text("\n".join(lines), encoding="utf-8")
@@ -622,20 +680,19 @@ def write_qa_contact_sheet(
     base_images: Dict[str, Image.Image],
     flash_images: Dict[str, Image.Image],
 ) -> None:
-    """Renders all 30 sliced frames + sample flash frames over dark meadow #1A2820 + checkerboard."""
-    cols = 6
-    tile_w = 220
-    tile_h = 215
-    label_h = 26
-    pad = 12
-    # 30 base sprites + 6 sample flash silhouettes = 36 tiles (6x6)
+    """Renders all sliced base sprites (R + L pairs) + sample flash frames over dark meadow #1A2820."""
+    cols = 8
+    tile_w = 200
+    tile_h = 196
+    label_h = 24
+    pad = 10
     sample_flash_keys = [
         "hero_knight_idle_flash",
-        "mount_mounted_1_flash",
-        "enemy_zombie_flash",
-        "enemy_vampire_flash",
-        "boss_frank_idle_flash",
-        "boss_frank_rage_flash",
+        "hero_knight_idle_left_flash",
+        "mount_mounted_1_left_flash",
+        "enemy_sentinel_flash",
+        "enemy_sentinel_left_flash",
+        "boss_frank_rage_left_flash",
     ]
     tiles: List[Tuple[str, Image.Image]] = [(s.key, base_images[s.key]) for s in cell_specs]
     for fk in sample_flash_keys:
@@ -658,7 +715,7 @@ def write_qa_contact_sheet(
     draw.rectangle([0, 0, canvas_w, 30], fill=(11, 10, 20, 255))
     draw.text(
         (14, 9),
-        f"HEXVAULT v0.3.0 ATLAS QA CONTACT SHEET — {len(cell_specs)} BASE SPRITES + {len(flash_images)} FLASH SILHOUETTES (BG #1A2820)",
+        f"HEXVAULT v0.5.0 ATLAS QA CONTACT SHEET — {len(cell_specs)} BASE SPRITES (R+L) + {len(flash_images)} FLASH SILHOUETTES (BG #1A2820)",
         fill=(255, 230, 0, 255),
     )
 
