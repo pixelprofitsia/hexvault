@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hexvault-v0.6.0';
+const CACHE_NAME = 'hexvault-v0.7.0';
 
 const PRECACHE_URLS = [
   './',
@@ -43,14 +43,19 @@ function isNavigationOrShell(request, url) {
   return path.endsWith('/') || path.endsWith('.html') || path.endsWith('.webmanifest');
 }
 
-function isUnhashedAssetPng(url) {
+function isUnhashedAssetImage(url) {
   const path = url.pathname;
-  return path.includes('/assets/') && path.endsWith('.png');
+  return (
+    path.includes('/assets/') &&
+    (path.endsWith('.png') || path.endsWith('.jpg') || path.endsWith('.jpeg') || path.endsWith('.webp'))
+  );
 }
 
 function isStaticHashedOrIcon(url) {
   const path = url.pathname;
-  return (path.includes('/assets/') && !path.endsWith('.png')) || path.includes('/icons/');
+  return (
+    (path.includes('/assets/') && !isUnhashedAssetImage(url)) || path.includes('/icons/')
+  );
 }
 
 self.addEventListener('fetch', (event) => {
@@ -79,8 +84,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for unhashed /assets/*.png (hexvault_atlas.png & preview_*.png) so atlas updates never desync
-  if (isUnhashedAssetPng(url)) {
+  // Network-first for unhashed /assets/*.png & *.jpg (atlas, previews, painted 3D grounds) so assets never desync
+  if (isUnhashedAssetImage(url)) {
     event.respondWith(
       fetch(request)
         .then((response) => {
