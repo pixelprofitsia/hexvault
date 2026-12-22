@@ -97,7 +97,7 @@ export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, 
             <div style={{ fontSize: 12.5, color: '#D8D6F2', marginTop: 2 }}>
               {isExtracted
                 ? bossDefeated
-                  ? 'Bailiff defeated — 2× Vault Bonus & Boss Core secured!'
+                  ? 'Lord Frankenstein defeated — 2× Vault Bonus & Boss Core secured!'
                   : 'Clean extraction! 100% of your satchel is banked in the Safehouse.'
                 : 'Gear stays safe. Tether salvaged 35% shards + 1 secured blueprint.'}
             </div>
@@ -138,7 +138,7 @@ export const ExtractionSummary: React.FC<ExtractionSummaryProps> = ({ snapshot, 
               </strong>
             </div>
             <div className="hv-kv-row">
-              <span>Bailiff of Clocks</span>
+              <span>FRANKENSTEIN</span>
               <strong style={{ color: bossDefeated ? '#00F5A0' : '#9B99BF' }}>
                 {bossDefeated ? 'DEFEATED ★' : 'SURVIVED'}
               </strong>

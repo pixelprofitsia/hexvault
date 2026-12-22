@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LEVEL1_MAP } from '@data/index';
+import type { LevelMapDef } from '@data/schemas';
 import type { SimEvent } from '@engine/EventBus';
 import { FIXED_DT } from '@engine/GameLoop';
 import { createEmptyInputFrame } from '@input/types';
@@ -225,19 +226,46 @@ describe('Combat, i-Frame Dash, Active Spells, Vaulting & Pillar Ricochet', () =
   });
 
   it('distinguishes SOLID_WALL vs LOW_BARRIER vaulting and safely pushes out when ending inside a barrier', () => {
-    const solid = LEVEL1_MAP.obstacles.find((o) => o.kind === 'SOLID_WALL')!;
-    const low = LEVEL1_MAP.obstacles.find((o) => o.kind === 'LOW_BARRIER' && o.vaultableByDash)!;
-    expect(solid).toBeDefined();
-    expect(low).toBeDefined();
+    const fixtureMap: LevelMapDef = {
+      ...LEVEL1_MAP,
+      id: 'fixture_collision_map',
+      obstacles: [
+        {
+          id: 'fixture_solid_wall',
+          kind: 'SOLID_WALL',
+          shape: 'rect',
+          x: 600,
+          y: 500,
+          width: 120,
+          height: 120,
+          blocksProjectiles: true,
+          vaultableByDash: false,
+        },
+        {
+          id: 'fixture_low_barrier',
+          kind: 'LOW_BARRIER',
+          shape: 'rect',
+          x: 900,
+          y: 500,
+          width: 140,
+          height: 36,
+          blocksProjectiles: false,
+          vaultableByDash: true,
+        },
+      ],
+    };
+
+    const solid = fixtureMap.obstacles[0]!;
+    const low = fixtureMap.obstacles[1]!;
 
     const col = createCircleCollisionResult();
 
     // Walking (canVault=false) is blocked by BOTH SOLID_WALL and LOW_BARRIER
-    resolveCircleObstacles(solid.x, solid.y, 18, false, LEVEL1_MAP, col);
+    resolveCircleObstacles(solid.x, solid.y, 18, false, fixtureMap, col);
     expect(col.hit).toBe(true);
     expect(col.hitSolidWall).toBe(true);
 
-    resolveCircleObstacles(low.x, low.y, 18, false, LEVEL1_MAP, col);
+    resolveCircleObstacles(low.x, low.y, 18, false, fixtureMap, col);
     expect(col.hit).toBe(true);
     expect(col.hitSolidWall).toBe(false);
     // Safe nearest-edge pushout moves circle outside the barrier footprint
@@ -245,31 +273,28 @@ describe('Combat, i-Frame Dash, Active Spells, Vaulting & Pillar Ricochet', () =
     expect(pushedDist).toBeGreaterThan(10);
 
     // Vaulting (canVault=true) passes freely over LOW_BARRIER...
-    resolveCircleObstacles(low.x, low.y, 18, true, LEVEL1_MAP, col);
+    resolveCircleObstacles(low.x, low.y, 18, true, fixtureMap, col);
     expect(col.hit).toBe(false);
     expect(col.x).toBe(low.x);
     expect(col.y).toBe(low.y);
 
     // ...while STILL colliding with SOLID_WALL!
-    resolveCircleObstacles(solid.x, solid.y, 18, true, LEVEL1_MAP, col);
+    resolveCircleObstacles(solid.x, solid.y, 18, true, fixtureMap, col);
     expect(col.hit).toBe(true);
     expect(col.hitSolidWall).toBe(true);
   });
 
-  it('ricochets ricochet_repeater bolts off arena SOLID_WALL pillars', () => {
-    const solidPillar = LEVEL1_MAP.obstacles.find(
-      (o) => o.kind === 'SOLID_WALL' && o.blocksProjectiles && o.shape === 'rect',
-    )!;
-    expect(solidPillar).toBeDefined();
+  it('ricochets ricochet_repeater bolts off LEVEL1_MAP arena perimeter walls', () => {
+    const rightWallX = LEVEL1_MAP.width - LEVEL1_MAP.perimeterInset;
+    const midY = LEVEL1_MAP.playerSpawn.y;
 
-    // 1. Unit-check checkProjectileWallCollision reflection normal
+    // 1. Unit-check checkProjectileWallCollision reflection normal on arena right perimeter
     const projHit = createProjectileCollisionResult();
-    const halfW = (solidPillar.width ?? 64) * 0.5;
     const hit = checkProjectileWallCollision(
-      solidPillar.x - halfW - 30,
-      solidPillar.y,
-      solidPillar.x - halfW + 2,
-      solidPillar.y,
+      rightWallX - 30,
+      midY,
+      rightWallX + 4,
+      midY,
       6,
       LEVEL1_MAP,
       projHit,
@@ -277,18 +302,19 @@ describe('Combat, i-Frame Dash, Active Spells, Vaulting & Pillar Ricochet', () =
     expect(hit).toBe(true);
     expect(projHit.normalX).toBeLessThan(-0.5);
 
-    // 2. End-to-end live sim check with equipped ricochet_repeater firing Fan the Hammer into a pillar
+    // 2. End-to-end live sim check with equipped ricochet_repeater firing Fan the Hammer into the perimeter wall
     const save = createDefaultSave();
+    save.settings.autoAim = false;
     save.ownedGear['ricochet_repeater'] = { level: 1 };
     save.equippedGear.weapon = 'ricochet_repeater';
     const world = new SimWorld(save);
     world.debugToggleGodMode();
     world.startRun(404);
 
-    // Position player right next to the left face of solidPillar and fire Fan the Hammer straight right (+X)
+    // Position player near the right arena perimeter and fire Fan the Hammer straight east (+X)
     const p = world.player as { x: number; y: number; prevX: number; prevY: number };
-    p.x = solidPillar.x - halfW - 60;
-    p.y = solidPillar.y;
+    p.x = rightWallX - 60;
+    p.y = midY;
     p.prevX = p.x;
     p.prevY = p.y;
 
@@ -306,7 +332,7 @@ describe('Combat, i-Frame Dash, Active Spells, Vaulting & Pillar Ricochet', () =
     const maxBouncesInitial = Math.max(...initialBolts.map((b) => b.bouncesLeft));
     expect(maxBouncesInitial).toBeGreaterThanOrEqual(2);
 
-    // Step forward ~12 ticks so bolts strike the pillar and reflect backward (vx < 0) with decremented bouncesLeft
+    // Step forward ~12 ticks so bolts strike the right perimeter wall and reflect backward (vx < 0)
     stepTicks(world, 12);
     const bouncedBolt = world.projectiles.find(
       (pr) =>
@@ -320,7 +346,9 @@ describe('Combat, i-Frame Dash, Active Spells, Vaulting & Pillar Ricochet', () =
   });
 
   it('guarantees Plague Abomination (splitter) fuses, stops chasing, and detonates cleanly under continuous lethal hits + bleed', () => {
-    const world = new SimWorld(createDefaultSave());
+    const save = createDefaultSave();
+    save.settings.autoAim = false; // Deterministic manual aim east (+X) for Case B
+    const world = new SimWorld(save);
     world.debugToggleGodMode();
     world.startRun(505);
 
@@ -395,13 +423,14 @@ describe('Combat, i-Frame Dash, Active Spells, Vaulting & Pillar Ricochet', () =
     expect(world.player.kills).toBeGreaterThan(killsBefore);
 
     // --- Case B: Direct lethal weapon hit into fuse under continuous active/weapon bombardment ---
+    (world.player.spells.weapon as { cooldownRemaining: number }).cooldownRemaining = 0;
     world.debugSpawnEnemies(1, 'splitter');
     const splitterB = world.enemies.find(
       (e) => e.active && e.role === 'splitter' && e.id !== splitterAId,
     )! as typeof splitterA;
     expect(splitterB).toBeDefined();
     const splitterBId = splitterB.id;
-    splitterB.x = world.player.x + 70;
+    splitterB.x = world.player.x + 95;
     splitterB.y = world.player.y;
     splitterB.hp = 5;
 

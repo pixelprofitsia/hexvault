@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CAMP_MAP, LEVEL1_MAP } from '@data/index';
+import type { CampStationKind } from '@data/schemas';
 import { FIXED_DT } from '@engine/GameLoop';
 import { createEmptyInputFrame } from '@input/types';
 import { createDefaultSave } from '@sim/meta/SaveSchema';
@@ -22,21 +23,39 @@ function stepCamp(
       input.mountActivePressed = false;
       input.pausePressed = false;
       input.autoAimLockToggle = false;
+      input.autoAttackToggle = false;
       input.debugTogglePressed = false;
     }
     world.step(FIXED_DT, input);
   }
 }
 
+/** Walks smoothly from the player's current position into the named CAMP_MAP station pad. */
+function walkIntoStation(world: SimWorld, kind: CampStationKind, maxTicks = 240): void {
+  const station = CAMP_MAP.campStations?.find((s) => s.kind === kind);
+  expect(station, `CAMP_MAP missing station "${kind}"`).toBeDefined();
+  for (let i = 0; i < maxTicks; i++) {
+    const dx = station!.x - world.player.x;
+    const dy = station!.y - world.player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= station!.radius * 0.45 && world.activeCampStation === kind) {
+      return;
+    }
+    const len = dist > 1e-4 ? dist : 1;
+    stepCamp(world, 1, { moveX: dx / len, moveY: dy / len });
+  }
+}
+
 describe('Walkable Halls-of-Torment Camp Hub Simulation', () => {
-  it('boots directly into CAMP_MAP at (700, 650) with peaceful sanctuary state', () => {
+  it('boots directly into flat CAMP_MAP at playerSpawn with peaceful sanctuary state', () => {
     const world = new SimWorld(createDefaultSave());
 
     expect(world.phase).toBe('hub');
     expect(world.map.id).toBe(CAMP_MAP.id);
     expect(world.map.isCamp).toBe(true);
-    expect(world.player.x).toBe(700);
-    expect(world.player.y).toBe(650);
+    expect(world.map.obstacles.length).toBe(0);
+    expect(world.player.x).toBe(CAMP_MAP.playerSpawn.x);
+    expect(world.player.y).toBe(CAMP_MAP.playerSpawn.y);
     expect(world.player.hp).toBe(world.player.maxHp);
     expect(world.player.dashCharges).toBe(world.player.maxDashCharges);
     expect(world.activeCampStation).toBeNull();
@@ -48,8 +67,8 @@ describe('Walkable Halls-of-Torment Camp Hub Simulation', () => {
     const world = new SimWorld(createDefaultSave());
     world.debugUnlockAll();
 
-    // Walk west from (700, 650) toward Armory at (430, 610)
-    stepCamp(world, 75, { moveX: -1, moveY: -0.15 });
+    // Walk west onto painted Armory stone pad
+    walkIntoStation(world, 'armory');
     expect(world.activeCampStation).toBe('armory');
 
     // Equipping gear & upgrading while in Camp refreshes stats WITHOUT teleporting player away!
@@ -61,9 +80,9 @@ describe('Walkable Halls-of-Torment Camp Hub Simulation', () => {
     expect(world.player.y).toBe(pyAtArmory);
     expect(world.player.hp).toBe(world.player.maxHp);
 
-    // Return to camp center, then walk east toward Stables at (975, 570)
+    // Return to camp center, then walk east onto painted Stables yard
     world.returnToHub();
-    stepCamp(world, 80, { moveX: 1, moveY: -0.28 });
+    walkIntoStation(world, 'stables');
     expect(world.activeCampStation).toBe('stables');
 
     // Switching class at Stables updates stats in-place without teleporting!
@@ -74,9 +93,9 @@ describe('Walkable Halls-of-Torment Camp Hub Simulation', () => {
     expect(world.player.x).toBe(pxAtStables);
     expect(world.player.y).toBe(pyAtStables);
 
-    // Return to camp center, then walk southwest toward Deeds Well at (460, 860)
+    // Return to camp center, then walk southwest onto painted Runic Deeds mosaic
     world.returnToHub();
-    stepCamp(world, 95, { moveX: -0.75, moveY: 0.66 });
+    walkIntoStation(world, 'deeds');
     expect(world.activeCampStation).toBe('deeds');
   });
 
@@ -115,16 +134,25 @@ describe('Walkable Halls-of-Torment Camp Hub Simulation', () => {
 
   it('ramps campGateProgress when walking north into Raid Gate and seamlessly launches a run on LEVEL1_MAP', () => {
     const world = new SimWorld(createDefaultSave());
+    const gate = CAMP_MAP.campStations!.find((s) => s.kind === 'raid_gate')!;
 
-    // Walk straight north from (700, 650) toward Raid Gate at (700, 345) (~305u -> ~1.35s)
-    stepCamp(world, 85, { moveX: 0, moveY: -1 });
+    // Walk north until we just cross into the Raid Gate threshold radius
+    for (let i = 0; i < 200; i++) {
+      if (world.activeCampStation === 'raid_gate' && world.campGateProgress > 0) {
+        break;
+      }
+      const dx = gate.x - world.player.x;
+      const dy = gate.y - world.player.y;
+      const len = Math.hypot(dx, dy) || 1;
+      stepCamp(world, 1, { moveX: dx / len, moveY: dy / len });
+    }
     expect(world.phase).toBe('hub');
     expect(world.activeCampStation).toBe('raid_gate');
     expect(world.campGateProgress).toBeGreaterThan(0);
     expect(world.campGateProgress).toBeLessThan(1);
 
     // Keep standing in Raid Gate (~0.85s total channel) -> automatically transitions into running raid!
-    stepCamp(world, 60, { moveX: 0, moveY: 0 });
+    stepCamp(world, 65, { moveX: 0, moveY: 0 });
     expect(world.phase).toBe('running');
     expect(world.map.id).toBe(LEVEL1_MAP.id);
     expect(world.activeCampStation).toBeNull();

@@ -50,8 +50,8 @@ function getSpellCooldownRatio(spell: ActiveSpellSlotState): number {
   return Math.max(0, Math.min(1, spell.cooldownRemaining / spell.cooldownMax));
 }
 
-const EARLY_PORTAL_SEC = 150;
-const BOSS_SPAWN_SEC = 240;
+const EARLY_PORTAL_SEC = 300;
+const BOSS_SPAWN_SEC = 600;
 
 type ObjectiveTone = 'slay' | 'prep' | 'extract' | 'boss' | 'win';
 

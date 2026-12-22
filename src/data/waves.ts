@@ -1,182 +1,221 @@
 import type { FormationDef, WaveDef } from '@data/schemas';
 
 /**
- * Ashwood Citadel — 5-Minute High-Density Bullet-Heaven Undead Script (`v0.4.1-horde`).
- * Readable enemy speeds paired with huge, relentless escalating swarms!
- * - 0:00-0:50  W1: Graveyard Awakening (8s onboarding -> lively Rot Zombie packs, cap 60)
- * - 0:50-1:40  W2: Vampires & Riders (Thick mixed undead wave, cap 105 + 36-mob Stampede)
- * - 1:40-2:30  W3: Sentinel Phalanx (Heavy siege, cap 155 + 44-mob Closing Ring + Dread Charger)
- * - 2:30-3:15  W4: Plague Harvest (Early Extract 2:30-3:10 + undead flood, cap 210 + 40-mob Pincer)
- * - 3:15-4:00  W5: Citadel Siege (Bullet-heaven climax, cap 280 + 52-mob Siege Ring + Crypt Warden)
- * - 4:00-5:00  W6: FRANKENSTEIN AWAKES (7,200 HP 2-Phase Stitched Titan Boss + add pressure)
+ * Ashwood Citadel — 10-Minute Authentic Halls-of-Torment Undead Wave Script (`v0.7.0-3d`).
+ * Deliberate, readable undead speeds ramping into massive screen-filling 500-mob hordes:
+ * - 0:00–1:30  W0: Haunted Outskirts (Calm sparse opening, cap 32, Rot Zombies + Crypt Ghouls)
+ * - 1:30–3:00  W1: Crypt Awakening (Steady ramp, cap 85, + Undead Knights & Vampires, Mid-Boss #1 @ 3:00)
+ * - 3:00–5:00  W2: Swarming Catacombs (Dense HoT tide, cap 160, all 5 roles, Early Extraction @ 5:00)
+ * - 5:00–6:30  W3: Blood Moon Tide (Heavy hordes, cap 260, Mid-Boss #2 @ 6:30)
+ * - 6:30–8:30  W4: Relentless Legion (Massive swarms, cap 380)
+ * - 8:30–10:00 W5: The Final Horde (Peak 500-mob Halls-of-Torment onslaught!)
+ * - 10:00–12:00 W6: LORD FRANKENSTEIN AWAKES (18,000 HP 2-Phase Lord Boss + add pressure)
  */
 export const LEVEL1_WAVES: readonly WaveDef[] = [
   {
     index: 0,
-    title: 'Graveyard Awakening',
+    title: 'Haunted Outskirts',
     startSec: 0,
-    endSec: 50,
-    spawnIntervalSec: 0.72,
-    maxConcurrent: 60,
-    weights: [{ enemyId: 'swarmer', weight: 100 }],
+    endSec: 90,
+    spawnIntervalSec: 1.15,
+    maxConcurrent: 32,
+    weights: [
+      { enemyId: 'swarmer', weight: 85 },
+      { enemyId: 'mini_swarmer', weight: 15 },
+    ],
   },
   {
     index: 1,
-    title: 'Vampires & Riders',
-    startSec: 50,
-    endSec: 100,
-    spawnIntervalSec: 0.58,
-    maxConcurrent: 105,
+    title: 'Crypt Awakening',
+    startSec: 90,
+    endSec: 180,
+    spawnIntervalSec: 0.68,
+    maxConcurrent: 85,
     weights: [
-      { enemyId: 'swarmer', weight: 70 },
-      { enemyId: 'charger', weight: 16 },
-      { enemyId: 'sniper', weight: 14 },
+      { enemyId: 'swarmer', weight: 50 },
+      { enemyId: 'mini_swarmer', weight: 16 },
+      { enemyId: 'charger', weight: 18 },
+      { enemyId: 'sniper', weight: 16 },
+    ],
+    eliteSpawns: [
+      {
+        atSec: 180,
+        enemyId: 'shielder',
+        name: 'Lord Crypt Warden',
+        hpMult: 16,
+        dmgMult: 1.4,
+        guaranteedBlueprint: true,
+      },
     ],
   },
   {
     index: 2,
-    title: 'Sentinel Phalanx',
-    startSec: 100,
-    endSec: 150,
-    spawnIntervalSec: 0.46,
-    maxConcurrent: 155,
+    title: 'Swarming Catacombs',
+    startSec: 180,
+    endSec: 300,
+    spawnIntervalSec: 0.48,
+    maxConcurrent: 160,
     weights: [
-      { enemyId: 'swarmer', weight: 54 },
-      { enemyId: 'charger', weight: 16 },
-      { enemyId: 'sniper', weight: 15 },
-      { enemyId: 'shielder', weight: 15 },
+      { enemyId: 'swarmer', weight: 46 },
+      { enemyId: 'charger', weight: 15 },
+      { enemyId: 'sniper', weight: 14 },
+      { enemyId: 'shielder', weight: 13 },
+      { enemyId: 'splitter', weight: 12 },
     ],
-    eliteSpawns: [
-      {
-        atSec: 130,
-        enemyId: 'charger',
-        name: 'Dread Charger',
-        hpMult: 6.5,
-        dmgMult: 1.45,
-        guaranteedBlueprint: true,
-      },
-    ],
-    opensEarlyExtractionAtSec: 150,
+    opensEarlyExtractionAtSec: 300,
   },
   {
     index: 3,
-    title: 'Plague Harvest',
-    startSec: 150,
-    endSec: 195,
-    spawnIntervalSec: 0.38,
-    maxConcurrent: 210,
+    title: 'Blood Moon Tide',
+    startSec: 300,
+    endSec: 390,
+    spawnIntervalSec: 0.36,
+    maxConcurrent: 260,
     weights: [
-      { enemyId: 'swarmer', weight: 48 },
-      { enemyId: 'charger', weight: 14 },
-      { enemyId: 'sniper', weight: 14 },
-      { enemyId: 'shielder', weight: 11 },
-      { enemyId: 'splitter', weight: 13 },
-    ],
-  },
-  {
-    index: 4,
-    title: 'Citadel Siege',
-    startSec: 195,
-    endSec: 240,
-    spawnIntervalSec: 0.3,
-    maxConcurrent: 280,
-    weights: [
-      { enemyId: 'swarmer', weight: 44 },
+      { enemyId: 'swarmer', weight: 42 },
       { enemyId: 'charger', weight: 16 },
-      { enemyId: 'sniper', weight: 14 },
+      { enemyId: 'sniper', weight: 16 },
       { enemyId: 'shielder', weight: 12 },
       { enemyId: 'splitter', weight: 14 },
     ],
     eliteSpawns: [
       {
-        atSec: 215,
-        enemyId: 'shielder',
-        name: 'Crypt Warden',
-        hpMult: 7.5,
-        dmgMult: 1.55,
+        atSec: 390,
+        enemyId: 'sniper',
+        name: 'Dread Vampire Baron',
+        hpMult: 22,
+        dmgMult: 1.5,
         guaranteedBlueprint: true,
       },
     ],
   },
   {
-    index: 5,
-    title: 'FRANKENSTEIN AWAKES',
-    startSec: 240,
-    endSec: 300,
-    spawnIntervalSec: 3.2,
-    maxConcurrent: 36,
+    index: 4,
+    title: 'Relentless Legion',
+    startSec: 390,
+    endSec: 510,
+    spawnIntervalSec: 0.26,
+    maxConcurrent: 380,
     weights: [
-      { enemyId: 'swarmer', weight: 74 },
-      { enemyId: 'splitter', weight: 26 },
+      { enemyId: 'swarmer', weight: 40 },
+      { enemyId: 'charger', weight: 17 },
+      { enemyId: 'sniper', weight: 15 },
+      { enemyId: 'shielder', weight: 13 },
+      { enemyId: 'splitter', weight: 15 },
+    ],
+  },
+  {
+    index: 5,
+    title: 'The Final Horde',
+    startSec: 510,
+    endSec: 600,
+    spawnIntervalSec: 0.2,
+    maxConcurrent: 500,
+    weights: [
+      { enemyId: 'swarmer', weight: 38 },
+      { enemyId: 'charger', weight: 18 },
+      { enemyId: 'sniper', weight: 15 },
+      { enemyId: 'shielder', weight: 14 },
+      { enemyId: 'splitter', weight: 15 },
+    ],
+  },
+  {
+    index: 6,
+    title: 'LORD FRANKENSTEIN AWAKES',
+    startSec: 600,
+    endSec: 720,
+    spawnIntervalSec: 2.2,
+    maxConcurrent: 55,
+    weights: [
+      { enemyId: 'swarmer', weight: 72 },
+      { enemyId: 'splitter', weight: 28 },
     ],
     spawnsBossId: 'bailiff_of_clocks',
   },
 ];
 
 /**
- * 4 Large Choreographed Undead Formations with clear 1.15s telegraphs (zero instant pop-ins).
+ * 5 Choreographed Halls-of-Torment Undead Formations with clear 1.15s telegraphs.
  */
 export const LEVEL1_FORMATIONS: readonly FormationDef[] = [
   {
-    id: 'fmt_stampede',
+    id: 'fmt_undead_march',
     kind: 'stampede',
-    triggerSec: 70,
+    triggerSec: 120,
     warningSec: 1.15,
-    calloutText: 'UNDEAD STAMPEDE!',
+    calloutText: 'UNDEAD MARCH!',
     enemies: [
-      { enemyId: 'swarmer', count: 32 },
-      { enemyId: 'charger', count: 4 },
+      { enemyId: 'swarmer', count: 30 },
+      { enemyId: 'charger', count: 6 },
     ],
     params: {
       spawnOffsetDist: 520,
-      corridorWidth: 290,
-      rushSpeedBonus: 1.25,
+      corridorWidth: 300,
+      rushSpeedBonus: 1.22,
     },
   },
   {
-    id: 'fmt_closing_ring',
+    id: 'fmt_closing_skeleton_ring',
     kind: 'closing_ring',
-    triggerSec: 115,
+    triggerSec: 240,
     warningSec: 1.15,
-    calloutText: 'CLOSING RING!',
+    calloutText: 'CLOSING SKELETON RING!',
     enemies: [
-      { enemyId: 'swarmer', count: 40 },
-      { enemyId: 'shielder', count: 4 },
+      { enemyId: 'swarmer', count: 44 },
+      { enemyId: 'shielder', count: 8 },
     ],
     params: {
-      ringRadius: 430,
+      ringRadius: 440,
     },
   },
   {
-    id: 'fmt_ambush_pincer',
+    id: 'fmt_crypt_pincer',
     kind: 'ambush_pincer',
-    triggerSec: 185,
+    triggerSec: 345,
     warningSec: 1.15,
     calloutText: 'CRYPT PINCER!',
     enemies: [
-      { enemyId: 'swarmer', count: 30 },
-      { enemyId: 'charger', count: 5 },
-      { enemyId: 'splitter', count: 5 },
+      { enemyId: 'swarmer', count: 40 },
+      { enemyId: 'charger', count: 8 },
+      { enemyId: 'splitter', count: 8 },
     ],
     params: {
-      leadDistance: 320,
-      flankSpread: 250,
+      leadDistance: 330,
+      flankSpread: 260,
     },
   },
   {
-    id: 'fmt_siege_ring',
+    id: 'fmt_grand_encirclement',
     kind: 'closing_ring',
-    triggerSec: 205,
+    triggerSec: 450,
     warningSec: 1.15,
-    calloutText: 'SIEGE RING!',
+    calloutText: 'GRAND ENCIRCLEMENT!',
     enemies: [
-      { enemyId: 'swarmer', count: 36 },
-      { enemyId: 'charger', count: 6 },
-      { enemyId: 'shielder', count: 4 },
+      { enemyId: 'swarmer', count: 52 },
+      { enemyId: 'charger', count: 8 },
+      { enemyId: 'shielder', count: 6 },
       { enemyId: 'splitter', count: 6 },
     ],
     params: {
-      ringRadius: 450,
+      ringRadius: 465,
+    },
+  },
+  {
+    id: 'fmt_death_march',
+    kind: 'stampede',
+    triggerSec: 555,
+    warningSec: 1.15,
+    calloutText: 'DEATH MARCH!',
+    enemies: [
+      { enemyId: 'swarmer', count: 60 },
+      { enemyId: 'charger', count: 12 },
+      { enemyId: 'shielder', count: 6 },
+      { enemyId: 'splitter', count: 6 },
+    ],
+    params: {
+      spawnOffsetDist: 560,
+      corridorWidth: 340,
+      rushSpeedBonus: 1.28,
     },
   },
 ];

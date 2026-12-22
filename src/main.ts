@@ -5,7 +5,7 @@ import type { SimEvent } from '@engine/EventBus';
 import { GameLoop } from '@engine/GameLoop';
 import { InputManager } from '@input/InputManager';
 import { WebPlatform } from '@platform/WebPlatform';
-import { PixiRenderer } from '@render/PixiRenderer';
+import { ThreeRenderer } from '@render3d/ThreeRenderer';
 import { SimWorld } from '@sim/SimWorld';
 import { App } from '@ui/App';
 import '@ui/styles/comic.css';
@@ -14,7 +14,7 @@ import { UiBridge, type UiIntent } from '@ui/UiBridge';
 export interface HexvaultDebugHandle {
   world: SimWorld;
   bridge: UiBridge;
-  renderer: PixiRenderer;
+  renderer: ThreeRenderer;
   loop: GameLoop;
   input: InputManager;
   audio: AudioEngine;
@@ -49,7 +49,7 @@ async function bootstrap(): Promise<void> {
   const forcedMobile = isParamEnabled('mobile') || isParamEnabled('touch');
 
   const audio = new AudioEngine(world.save.settings);
-  const renderer = new PixiRenderer();
+  const renderer = new ThreeRenderer();
   const inputManager = new InputManager({
     initialDeviceType: forcedMobile || platform.isTouchPrimary() ? 'touch' : 'kbm',
   });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AUTO_WEAPONS,
   BOSS_BAILIFF,
+  CAMP_MAP,
   CLASSES,
   DEEDS,
   ENEMIES,
@@ -39,6 +40,8 @@ describe('HEXVAULT Data Schema & Cross-Reference Integrity', () => {
     expectUniqueIds(LEVEL1_MAP.zones, 'LEVEL1_MAP.zones');
     expectUniqueIds(LEVEL1_MAP.obstacles, 'LEVEL1_MAP.obstacles');
     expectUniqueIds(LEVEL1_MAP.interactables, 'LEVEL1_MAP.interactables');
+    expectUniqueIds(CAMP_MAP.zones, 'CAMP_MAP.zones');
+    expectUniqueIds(CAMP_MAP.campStations ?? [], 'CAMP_MAP.campStations');
   });
 
   it('validates DEFAULT_EQUIPPED_GEAR and createDefaultSave() against Gear & Class tables', () => {
@@ -156,16 +159,19 @@ describe('HEXVAULT Data Schema & Cross-Reference Integrity', () => {
     expect(BOSS_BAILIFF.phase2ThresholdRatio).toBeLessThan(1);
     expect(BOSS_BAILIFF.patterns.length).toBeGreaterThanOrEqual(4);
 
-    // Waves timeline & enemy references
+    // Waves timeline & enemy references (10-minute Halls-of-Torment curve)
+    expect(LEVEL1_WAVES).toHaveLength(7);
     let prevStart = -1;
-    let foundEarlyExtraction = false;
-    let foundBossWave = false;
+    let earlyExtractionAt: number | null = null;
+    let bossWaveStart: number | null = null;
+    let peakMaxConcurrent = 0;
     for (let i = 0; i < LEVEL1_WAVES.length; i++) {
       const wave = LEVEL1_WAVES[i]!;
       expect(wave.index).toBe(i);
       expect(wave.startSec).toBeGreaterThan(prevStart);
       expect(wave.endSec).toBeGreaterThan(wave.startSec);
       prevStart = wave.startSec;
+      peakMaxConcurrent = Math.max(peakMaxConcurrent, wave.maxConcurrent);
 
       for (const w of wave.weights) {
         expect(enemyIds.has(w.enemyId), `Wave ${i} references unknown enemy "${w.enemyId}"`).toBe(
@@ -181,17 +187,19 @@ describe('HEXVAULT Data Schema & Cross-Reference Integrity', () => {
       }
 
       if (wave.opensEarlyExtractionAtSec !== undefined) {
-        foundEarlyExtraction = true;
+        earlyExtractionAt = wave.opensEarlyExtractionAtSec;
       }
       if (wave.spawnsBossId) {
         expect(wave.spawnsBossId).toBe(BOSS_BAILIFF.id);
-        foundBossWave = true;
+        bossWaveStart = wave.startSec;
       }
     }
-    expect(foundEarlyExtraction).toBe(true);
-    expect(foundBossWave).toBe(true);
+    expect(earlyExtractionAt).toBe(300);
+    expect(bossWaveStart).toBe(600);
+    expect(peakMaxConcurrent).toBeGreaterThanOrEqual(500);
 
-    // Formations
+    // 5 Choreographed HoT Formations
+    expect(LEVEL1_FORMATIONS).toHaveLength(5);
     for (const form of LEVEL1_FORMATIONS) {
       expect(form.warningSec).toBeGreaterThanOrEqual(0.5);
       for (const entry of form.enemies) {
@@ -200,12 +208,16 @@ describe('HEXVAULT Data Schema & Cross-Reference Integrity', () => {
       }
     }
 
-    // Level 1 Map sculpted geometry & interactables
+    // 100% Flat Open Painted Ground Maps (ZERO protruding obstacles!)
     expect(LEVEL1_MAP.zones.length).toBeGreaterThanOrEqual(5);
-    expect(LEVEL1_MAP.obstacles.some((o) => o.kind === 'SOLID_WALL')).toBe(true);
-    expect(LEVEL1_MAP.obstacles.some((o) => o.kind === 'LOW_BARRIER' && o.vaultableByDash)).toBe(
-      true,
-    );
+    expect(LEVEL1_MAP.obstacles.length).toBe(0);
+    expect(CAMP_MAP.obstacles.length).toBe(0);
+    expect(CAMP_MAP.isCamp).toBe(true);
+    expect(CAMP_MAP.campStations?.length).toBe(4);
+    expect(
+      isPositionBlocked(CAMP_MAP.playerSpawn.x, CAMP_MAP.playerSpawn.y, 20, CAMP_MAP),
+    ).toBe(false);
+
     expect(LEVEL1_MAP.interactables.some((i) => i.kind === 'EXTRACTION_PAD')).toBe(true);
     expect(LEVEL1_MAP.interactables.some((i) => i.kind === 'RISK_SHRINE')).toBe(true);
     expect(

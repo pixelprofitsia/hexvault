@@ -20,6 +20,7 @@
       "@sim/*": ["./src/sim/*"],
       "@data/*": ["./src/data/*"],
       "@render/*": ["./src/render/*"],
+      "@render3d/*": ["./src/render3d/*"],
       "@audio/*": ["./src/audio/*"],
       "@input/*": ["./src/input/*"],
       "@ui/*": ["./src/ui/*"],

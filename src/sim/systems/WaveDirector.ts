@@ -26,13 +26,16 @@ interface PendingFormation {
   dirAngle: number;
 }
 
-const EARLY_EXTRACTION_DURATION_SEC = 40;
+const EARLY_EXTRACTION_DURATION_SEC = 50;
+const EARLY_EXTRACTION_AT_SEC =
+  LEVEL1_WAVES.find((w) => w.opensEarlyExtractionAtSec !== undefined)?.opensEarlyExtractionAtSec ??
+  300;
 const SHRINE_AMBUSH_DURATION_SEC = 12;
 
-/** Progressive per-wave HP & contact-damage scaling so Lv 15-20 evolved builds face thick, crunchy walls! */
-const WAVE_HP_SCALE: readonly number[] = [1.0, 1.5, 2.3, 3.4, 4.8, 3.8];
-const WAVE_DMG_SCALE: readonly number[] = [1.0, 1.2, 1.4, 1.65, 1.9, 1.7];
-const WAVE_BATCH_SIZES: readonly number[] = [5, 7, 9, 12, 15, 5];
+/** Progressive 7-wave Halls-of-Torment HP, damage & batch scaling up to 500-mob peak swarms. */
+const WAVE_HP_SCALE: readonly number[] = [1.0, 1.35, 1.9, 2.7, 3.8, 5.2, 4.0];
+const WAVE_DMG_SCALE: readonly number[] = [1.0, 1.15, 1.35, 1.55, 1.8, 2.05, 1.85];
+const WAVE_BATCH_SIZES: readonly number[] = [3, 5, 8, 11, 15, 18, 5];
 
 function getWaveHpScale(waveIndex: number): number {
   return WAVE_HP_SCALE[Math.max(0, Math.min(WAVE_HP_SCALE.length - 1, waveIndex))]!;
@@ -158,9 +161,9 @@ export class WaveDirector {
       elapsedSec: 0,
     });
 
-    // Opening pack of 8 Rot Zombies at comfortable 430-500u perimeter (~4s calm onboarding before melee contact)
-    for (let i = 0; i < 8; i++) {
-      const ang = (i / 8) * Math.PI * 2 + ctx.rng.range(-0.18, 0.18);
+    // Calm opening pack of 6 slow Rot Zombies at comfortable 430-500u perimeter (~5s breathing room)
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + ctx.rng.range(-0.18, 0.18);
       const dist = ctx.rng.range(430, 500);
       const sx = ctx.player.x + Math.cos(ang) * dist;
       const sy = ctx.player.y + Math.sin(ang) * dist;
@@ -271,7 +274,7 @@ export class WaveDirector {
 
     const wave = this.currentWave;
 
-    // 2. Check Early Extraction Window opening (150s) & countdown
+    // 2. Check Early Extraction Window opening (300s / 5:00) & countdown
     if (
       !this.earlyExtractionOpened &&
       wave.opensEarlyExtractionAtSec !== undefined &&
@@ -280,8 +283,8 @@ export class WaveDirector {
       this.openEarlyExtraction(ctx, EARLY_EXTRACTION_DURATION_SEC);
     }
 
-    // Also open at 150s even if wave index jumped straight to Wave 4 (startSec: 150)
-    if (!this.earlyExtractionOpened && elapsed >= 150) {
+    // Also open cleanly at EARLY_EXTRACTION_AT_SEC even if wave index jumped straight to Wave 4
+    if (!this.earlyExtractionOpened && elapsed >= EARLY_EXTRACTION_AT_SEC) {
       this.openEarlyExtraction(ctx, EARLY_EXTRACTION_DURATION_SEC);
     }
 
@@ -314,7 +317,7 @@ export class WaveDirector {
       }
     }
 
-    // 4. Trigger Boss at 240s (Wave 6)
+    // 4. Trigger Boss at 600s (Wave 7 — Lord Frankenstein)
     if (!this.bossSpawned && !ctx.bossDefeated && wave.spawnsBossId) {
       this.bossSpawned = true;
       onRequestSpawnBoss();
