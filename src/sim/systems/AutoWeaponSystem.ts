@@ -37,38 +37,65 @@ const statsScratch: ComputedWeaponStats = {
   evo: null,
 };
 
+interface PendingMultistrike {
+  active: boolean;
+  delaySec: number;
+  weaponIndex: number;
+}
+
+const MULTISTRIKE_BUFFER_SIZE = 16;
+const MULTISTRIKE_STAGGER_SEC = 0.065;
+
 export class AutoWeaponSystem {
   private yoyoSlingTimer = 0;
   private orbitalHitResetTimer = 0;
+  /** Zero-GC ring buffer for Halls of Torment staggered Multistrike follow-up volleys. */
+  private readonly pendingBursts: PendingMultistrike[] = [];
+
+  constructor() {
+    for (let i = 0; i < MULTISTRIKE_BUFFER_SIZE; i++) {
+      this.pendingBursts.push({ active: false, delaySec: 0, weaponIndex: 0 });
+    }
+  }
 
   reset(): void {
     this.yoyoSlingTimer = 0;
     this.orbitalHitResetTimer = 0;
+    for (let i = 0; i < this.pendingBursts.length; i++) {
+      this.pendingBursts[i]!.active = false;
+      this.pendingBursts[i]!.delaySec = 0;
+    }
   }
 
   /**
-   * Smart Auto-Target (`threatWeight / dist`) with seamless cursor / right-stick aim override
-   * and `Tab` Auto-Aim Lock support.
+   * Halls of Torment Auto-Aim vs Manual Aim:
+   * - When `autoAimLocked === true`: locks onto closest/highest-threat enemy inside 640u
+   *   (unless an explicit one-frame touch drag-aim override arrived).
+   * - When `autoAimLocked === false` (Manual Aim): strictly honors cursor / right-stick / touch manual aim.
    */
   updateAim(ctx: CombatContext, input: InputFrame): void {
     const player = ctx.player;
-    // Explicit one-frame touch drag-aim release ALWAYS honors its dragged direction even if autoAimLocked
     const forceTouchAim = input.deviceType === 'touch' && input.hasManualAim;
-    if (forceTouchAim || (!player.autoAimLocked && input.hasManualAim)) {
-      if (Math.hypot(input.aimDirX, input.aimDirY) > 0.1) {
-        player.aimAngle = Math.atan2(input.aimDirY, input.aimDirX);
-      } else {
-        const dx = input.aimWorldX - player.x;
-        const dy = input.aimWorldY - player.y;
-        if (dx * dx + dy * dy > 4) {
-          player.aimAngle = Math.atan2(dy, dx);
+
+    if (forceTouchAim || !player.autoAimLocked) {
+      if (input.hasManualAim) {
+        if (Math.hypot(input.aimDirX, input.aimDirY) > 0.1) {
+          player.aimAngle = Math.atan2(input.aimDirY, input.aimDirX);
+        } else {
+          const dx = input.aimWorldX - player.x;
+          const dy = input.aimWorldY - player.y;
+          if (dx * dx + dy * dy > 4) {
+            player.aimAngle = Math.atan2(dy, dx);
+          }
         }
       }
+      // In Manual Aim mode with no active cursor/stick input yet, keep current aimAngle steady
+      if (!player.autoAimLocked) return;
       return;
     }
 
-    // Smart Auto-Target: highest (threatWeight / dist) inside 560u
-    const target = this.findBestTarget(ctx, player.x, player.y, 560);
+    // Smart Auto-Target: highest (threatWeight / dist) inside 640u
+    const target = this.findBestTarget(ctx, player.x, player.y, 640);
     if (target) {
       player.aimAngle = Math.atan2(target.y - player.y, target.x - player.x);
     } else if (ctx.boss.active) {
@@ -95,7 +122,7 @@ export class AutoWeaponSystem {
     ) {
       arcSmithOverload = 0.35;
     }
-    const effectiveHaste = Math.max(0.5, player.hasteMult + arcSmithOverload);
+    const effectiveHaste = Math.max(0.45, player.hasteMult + arcSmithOverload);
 
     // Count Multishot passive stacks
     let multishotBonus = 0;
@@ -104,6 +131,28 @@ export class AutoWeaponSystem {
       if (ps.passiveId === 'multishot') {
         multishotBonus += ps.level;
       }
+    }
+
+    // Drain any queued staggered Multistrike follow-up bursts (zero GC)
+    for (let b = 0; b < this.pendingBursts.length; b++) {
+      const burst = this.pendingBursts[b]!;
+      if (!burst.active) continue;
+      burst.delaySec -= dt;
+      if (burst.delaySec > 0) continue;
+      burst.active = false;
+
+      const slot = player.weapons[burst.weaponIndex];
+      if (!slot) continue;
+      const def = getAutoWeaponDef(slot.weaponId);
+      const st = this.computeStats(
+        slot,
+        def,
+        player,
+        effectiveHaste,
+        multishotBonus,
+        burst.weaponIndex === 0,
+      );
+      this.dispatchWeaponFire(ctx, slot, def, st);
     }
 
     this.orbitalHitResetTimer -= dt;
@@ -115,7 +164,8 @@ export class AutoWeaponSystem {
     for (let i = 0; i < player.weapons.length; i++) {
       const slot = player.weapons[i]!;
       const def = getAutoWeaponDef(slot.weaponId);
-      const st = this.computeStats(slot, def, player, effectiveHaste, multishotBonus);
+      const isPrimary = i === 0;
+      const st = this.computeStats(slot, def, player, effectiveHaste, multishotBonus, isPrimary);
       slot.maxCooldown = st.cooldownSec;
 
       if (def.archetype === 'orbital') {
@@ -123,28 +173,72 @@ export class AutoWeaponSystem {
         continue;
       }
 
-      slot.cooldownTimer -= dt;
+      slot.cooldownTimer = Math.max(0, slot.cooldownTimer - dt);
       if (slot.cooldownTimer > 0) continue;
 
-      slot.cooldownTimer = st.cooldownSec;
-
-      switch (def.archetype) {
-        case 'cleave':
-          this.fireCleave(ctx, slot, def, st);
-          break;
-        case 'ricochet':
-          this.fireRicochet(ctx, slot, def, st);
-          break;
-        case 'chain_arc':
-          this.fireChainArc(ctx, slot, def, st);
-          break;
-        case 'ground_dot':
-          this.fireGroundDot(ctx, slot, def, st);
-          break;
-        default:
-          this.fireRicochet(ctx, slot, def, st);
-          break;
+      // HoT Manual Attack mode: primary weapon stays primed at 0 cooldown until primaryFireHeld!
+      if (isPrimary && !player.autoAttackEnabled && !input.primaryFireHeld) {
+        continue;
       }
+
+      slot.cooldownTimer = st.cooldownSec;
+      this.dispatchWeaponFire(ctx, slot, def, st);
+
+      // True HoT Multistrike: Primary weapon OR Phantom Needles roll staggered extra bursts!
+      if ((isPrimary || def.archetype === 'phantom_needles') && player.multistrikeChance > 0) {
+        const guaranteed = Math.floor(player.multistrikeChance);
+        const frac = player.multistrikeChance - guaranteed;
+        const extraBursts = Math.min(3, guaranteed + (ctx.rng.next() < frac ? 1 : 0));
+        for (let m = 0; m < extraBursts; m++) {
+          this.queueMultistrikeBurst(i, (m + 1) * MULTISTRIKE_STAGGER_SEC);
+        }
+      }
+    }
+  }
+
+  private queueMultistrikeBurst(weaponIndex: number, delaySec: number): void {
+    for (let i = 0; i < this.pendingBursts.length; i++) {
+      const slot = this.pendingBursts[i]!;
+      if (!slot.active) {
+        slot.active = true;
+        slot.weaponIndex = weaponIndex;
+        slot.delaySec = delaySec;
+        return;
+      }
+    }
+  }
+
+  private dispatchWeaponFire(
+    ctx: CombatContext,
+    slot: ActiveWeaponSlotState,
+    def: AutoWeaponDef,
+    st: ComputedWeaponStats,
+  ): void {
+    switch (def.archetype) {
+      case 'cleave':
+        this.fireCleave(ctx, slot, def, st);
+        break;
+      case 'ricochet':
+        this.fireRicochet(ctx, slot, def, st);
+        break;
+      case 'warbow_volley':
+        this.fireWarbowVolley(ctx, slot, def, st);
+        break;
+      case 'phantom_needles':
+        this.firePhantomNeedles(ctx, slot, def, st);
+        break;
+      case 'transfixion':
+        this.fireTransfixion(ctx, slot, def, st);
+        break;
+      case 'chain_arc':
+        this.fireChainArc(ctx, slot, def, st);
+        break;
+      case 'ground_dot':
+        this.fireGroundDot(ctx, slot, def, st);
+        break;
+      default:
+        this.fireRicochet(ctx, slot, def, st);
+        break;
     }
   }
 
@@ -154,6 +248,7 @@ export class AutoWeaponSystem {
     player: CombatContext['player'],
     effectiveHaste: number,
     multishotBonus: number,
+    isPrimary: boolean,
   ): ComputedWeaponStats {
     const lvCap = Math.max(1, Math.min(4, slot.level));
     const lvDef = def.levels[lvCap - 1]!;
@@ -161,8 +256,8 @@ export class AutoWeaponSystem {
     let dmgMult = lvDef.dmgMult;
     let cdMult = lvDef.cdMult;
     let area = def.baseArea;
-    let count = def.baseCount + multishotBonus;
-    let pierce = def.basePierce;
+    let count = def.baseCount + multishotBonus + (isPrimary ? player.baseArrowsBonus : 0);
+    let pierce = def.basePierce + (isPrimary ? player.forcePierceBonus : 0);
     let bounces = def.baseBounces ?? 0;
     let speed = def.baseSpeed;
     let critBonus = 0;
@@ -198,8 +293,12 @@ export class AutoWeaponSystem {
       if (m.critChanceBonus) critBonus += m.critChanceBonus;
     }
 
-    statsScratch.damage = Math.max(2, Math.round(def.baseDamage * dmgMult * player.damageMult));
-    statsScratch.cooldownSec = Math.max(0.12, (def.baseCooldownSec * cdMult) / effectiveHaste);
+    const primaryDmgMult = isPrimary ? player.mainDamageMult : 1.0;
+    statsScratch.damage = Math.max(
+      2,
+      Math.round(def.baseDamage * dmgMult * player.damageMult * primaryDmgMult),
+    );
+    statsScratch.cooldownSec = Math.max(0.11, (def.baseCooldownSec * cdMult) / effectiveHaste);
     statsScratch.range = def.baseRange * area * player.areaMult;
     statsScratch.area = area * player.areaMult;
     statsScratch.count = Math.max(1, Math.round(count));
@@ -209,6 +308,20 @@ export class AutoWeaponSystem {
     statsScratch.critBonus = critBonus;
     statsScratch.evo = evo;
     return statsScratch;
+  }
+
+  /**
+   * Computes the exact incremental spawn-time crit probability so combined with
+   * `applyDamageToEnemy`'s `player.critChance` roll, total crit equals `min(0.95, base + bonus)`
+   * with zero double-roll inflation.
+   */
+  private rollIncrementalEvoCrit(ctx: CombatContext, critBonus: number): boolean {
+    if (critBonus <= 0) return false;
+    const base = Math.max(0, Math.min(0.95, ctx.player.critChance));
+    const target = Math.min(0.95, base + critBonus);
+    if (target <= base) return false;
+    const incremental = Math.min(1, (target - base) / Math.max(0.05, 1 - base));
+    return ctx.rng.chance(incremental);
   }
 
   private fireCleave(
@@ -249,8 +362,7 @@ export class AutoWeaponSystem {
       p.radius = st.range;
       p.arcRadians = arcRad;
       p.damage = st.damage;
-      p.isCrit =
-        st.critBonus > 0 && ctx.rng.chance(Math.min(0.95, player.critChance + st.critBonus));
+      p.isCrit = this.rollIncrementalEvoCrit(ctx, st.critBonus);
       p.knockback = kb;
       p.pierceLeft = 999;
       p.bouncesLeft = 0;
@@ -303,6 +415,168 @@ export class AutoWeaponSystem {
     });
   }
 
+  private fireWarbowVolley(
+    ctx: CombatContext,
+    _slot: ActiveWeaponSlotState,
+    def: AutoWeaponDef,
+    st: ComputedWeaponStats,
+  ): void {
+    const player = ctx.player;
+    const evo = st.evo;
+    const isStarlight = evo?.mutationType === 'starlight_lance_arrow';
+    const speed = st.speed || 920;
+    const kb = (isStarlight ? 240 : 140) * (evo?.params?.knockbackMult ?? 1.0);
+    const arrowCount = Math.max(1, st.count);
+
+    // Spread cone widens naturally with extra arrows and Tier V Spread Volley (+28°)
+    const baseSpreadDeg = arrowCount > 1 ? Math.min(28, (arrowCount - 1) * 7.5) : 0;
+    const totalSpreadDeg = Math.min(
+      76,
+      Math.max(baseSpreadDeg, evo?.params?.spreadDeg ?? 0) + player.spreadAngleBonusDeg,
+    );
+    const spreadRad = (totalSpreadDeg * Math.PI) / 180;
+
+    for (let i = 0; i < arrowCount; i++) {
+      const p = ctx.pools.projectiles.acquire();
+      if (!p) break;
+      const frac = arrowCount > 1 ? i / (arrowCount - 1) - 0.5 : 0;
+      const ang = player.aimAngle + frac * spreadRad;
+      p.friendly = true;
+      p.kind = 'silver_arrow';
+      p.sourceId = def.id;
+      p.x = player.x + Math.cos(ang) * 20;
+      p.y = player.y + Math.sin(ang) * 20;
+      p.prevX = p.x;
+      p.prevY = p.y;
+      p.vx = Math.cos(ang) * speed;
+      p.vy = Math.sin(ang) * speed;
+      p.angle = ang;
+      p.radius = isStarlight ? 12 * Math.min(1.5, st.area) : 8;
+      p.damage = st.damage;
+      p.isCrit = this.rollIncrementalEvoCrit(ctx, st.critBonus);
+      p.knockback = kb;
+      p.pierceLeft = st.pierce;
+      p.bouncesLeft = st.bounces;
+      p.life = Math.max(0.65, st.range / speed);
+      p.maxLife = p.life;
+      p.color = evo?.accentColor ?? def.accentColor;
+      p.accentColor = '#FFE600';
+    }
+
+    ctx.events.emit({
+      type: 'weapon_fire',
+      weaponId: def.id,
+      x: player.x,
+      y: player.y,
+      angle: player.aimAngle,
+      count: arrowCount,
+      evolved: evo !== null,
+    });
+  }
+
+  private firePhantomNeedles(
+    ctx: CombatContext,
+    _slot: ActiveWeaponSlotState,
+    def: AutoWeaponDef,
+    st: ComputedWeaponStats,
+  ): void {
+    const player = ctx.player;
+    const evo = st.evo;
+    const isCritSplit = evo?.mutationType === 'needle_crit_split';
+    const speed = st.speed || 980;
+    const count = Math.max(2, st.count);
+    const spreadDeg = evo?.params?.spreadDeg ?? 28;
+    const spreadRad = (spreadDeg * Math.PI) / 180;
+
+    for (let i = 0; i < count; i++) {
+      const p = ctx.pools.projectiles.acquire();
+      if (!p) break;
+      const frac = count > 1 ? i / (count - 1) - 0.5 : 0;
+      const ang = player.aimAngle + frac * spreadRad;
+      p.friendly = true;
+      p.kind = 'phantom_needle';
+      p.sourceId = isCritSplit ? 'phantom_needles:split' : def.id;
+      p.x = player.x + Math.cos(ang) * 16;
+      p.y = player.y + Math.sin(ang) * 16;
+      p.prevX = p.x;
+      p.prevY = p.y;
+      p.vx = Math.cos(ang) * speed;
+      p.vy = Math.sin(ang) * speed;
+      p.angle = ang;
+      p.radius = 6;
+      p.damage = st.damage;
+      p.isCrit = ctx.rng.chance(Math.min(0.95, player.critChance + st.critBonus));
+      p.knockback = 85;
+      p.pierceLeft = st.pierce;
+      p.bouncesLeft = 0;
+      p.life = Math.max(0.55, st.range / speed);
+      p.maxLife = p.life;
+      p.color = evo?.accentColor ?? def.accentColor;
+      p.accentColor = '#00F0FF';
+    }
+
+    ctx.events.emit({
+      type: 'weapon_fire',
+      weaponId: def.id,
+      x: player.x,
+      y: player.y,
+      angle: player.aimAngle,
+      count,
+      evolved: evo !== null,
+    });
+  }
+
+  private fireTransfixion(
+    ctx: CombatContext,
+    _slot: ActiveWeaponSlotState,
+    def: AutoWeaponDef,
+    st: ComputedWeaponStats,
+  ): void {
+    const player = ctx.player;
+    const evo = st.evo;
+    const isLance = evo?.mutationType === 'wide_transfix_lance';
+    const speed = st.speed || 840;
+    const count = Math.max(1, st.count);
+    const spreadRad = count > 1 ? (20 * Math.PI) / 180 : 0;
+
+    for (let i = 0; i < count; i++) {
+      const p = ctx.pools.projectiles.acquire();
+      if (!p) break;
+      const frac = count > 1 ? i / (count - 1) - 0.5 : 0;
+      const ang = player.aimAngle + frac * spreadRad;
+      p.friendly = true;
+      p.kind = 'transfix_bolt';
+      p.sourceId = isLance ? 'transfixion:lance' : def.id;
+      p.x = player.x + Math.cos(ang) * 18;
+      p.y = player.y + Math.sin(ang) * 18;
+      p.prevX = p.x;
+      p.prevY = p.y;
+      p.vx = Math.cos(ang) * speed;
+      p.vy = Math.sin(ang) * speed;
+      p.angle = ang;
+      p.radius = isLance ? 14 * Math.min(1.5, st.area) : 9;
+      p.damage = st.damage;
+      p.isCrit = this.rollIncrementalEvoCrit(ctx, st.critBonus);
+      p.knockback = 130;
+      p.pierceLeft = st.pierce;
+      p.bouncesLeft = 0;
+      p.life = Math.max(0.65, st.range / speed);
+      p.maxLife = p.life;
+      p.color = evo?.accentColor ?? def.accentColor;
+      p.accentColor = '#FFE600';
+    }
+
+    ctx.events.emit({
+      type: 'weapon_fire',
+      weaponId: def.id,
+      x: player.x,
+      y: player.y,
+      angle: player.aimAngle,
+      count,
+      evolved: evo !== null,
+    });
+  }
+
   private fireRicochet(
     ctx: CombatContext,
     _slot: ActiveWeaponSlotState,
@@ -334,8 +608,7 @@ export class AutoWeaponSystem {
       p.angle = ang;
       p.radius = isRailgun ? 10 : 7;
       p.damage = st.damage;
-      p.isCrit =
-        st.critBonus > 0 && ctx.rng.chance(Math.min(0.95, player.critChance + st.critBonus));
+      p.isCrit = this.rollIncrementalEvoCrit(ctx, st.critBonus);
       p.knockback = kb;
       p.pierceLeft = st.pierce;
       p.bouncesLeft = st.bounces;

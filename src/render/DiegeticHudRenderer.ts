@@ -1,7 +1,6 @@
 import {
   ISO_ELLIPSE_RX,
   ISO_ELLIPSE_RY,
-  worldAngleToIsoAngle,
   worldToIsoX,
   worldToIsoY,
 } from '@engine/IsoProjection';
@@ -398,30 +397,6 @@ export class DiegeticHudRenderer {
         .stroke({ width: 2.2, color: COMIC_PALETTE.inkNum, alpha: 0.48 });
       g.ellipse(px, py, Math.max(2, hrx - 1), Math.max(1, hry - 0.6))
         .stroke({ width: 1.2, color: COMIC_PALETTE.paperWhiteNum, alpha: 0.52 });
-
-      // Compact aim-direction chevron pip along isometric aim angle outside foot ellipse
-      const isoAimAngle = worldAngleToIsoAngle(player.aimAngle);
-      const aimCos = Math.cos(isoAimAngle);
-      const aimSin = Math.sin(isoAimAngle);
-      const aimPerpX = -aimSin;
-      const aimPerpY = aimCos;
-      const tipX = px + aimCos * 30;
-      const tipY = py + aimSin * 18;
-      const baseX = px + aimCos * 22;
-      const baseY = py + aimSin * 13;
-      g.poly(
-        [
-          tipX,
-          tipY,
-          baseX + aimPerpX * 4.5,
-          baseY + aimPerpY * 4.5,
-          baseX - aimPerpX * 4.5,
-          baseY - aimPerpY * 4.5,
-        ],
-        true,
-      )
-        .fill({ color: player.autoAimLocked ? COMIC_PALETTE.goldNum : COMIC_PALETTE.cyanNum, alpha: 0.92 })
-        .stroke({ width: 1.8, color: COMIC_PALETTE.inkNum, alpha: 0.9 });
     }
 
     // Bottom Inner 2:1 Elliptical Arc: Dash Charge Segments (Cyan #00F0FF)

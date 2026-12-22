@@ -5,6 +5,7 @@ import type {
   GearSlot,
   LevelMapDef,
   MapInteractableKind,
+  TraitCategory,
 } from '@data/schemas';
 import type { EventBus, LootDropKind } from '@engine/EventBus';
 import type { InputFrame } from '@input/types';
@@ -48,6 +49,7 @@ export interface PlayerState {
   facingAngle: number;
   aimAngle: number;
   autoAimLocked: boolean;
+  autoAttackEnabled: boolean;
   hurtboxRadius: number;
   visualRadius: number;
 
@@ -67,6 +69,13 @@ export interface PlayerState {
   critChance: number;
   critDamageMult: number;
   activeCdrMult: number;
+  multistrikeChance: number;
+  forcePierceBonus: number;
+  mainDamageMult: number;
+  baseArrowsBonus: number;
+  spreadAngleBonusDeg: number;
+  regenPerSec: number;
+  traits: Record<string, number>;
 
   dashCharges: number;
   maxDashCharges: number;
@@ -147,6 +156,7 @@ export interface EnemyState {
   shieldArcAngle: number;
   buffedTimer: number;
   markedTimer: number;
+  fragileTimer: number;
   bleedTimer: number;
   bleedDps: number;
   slowTimer: number;
@@ -169,7 +179,10 @@ export type ProjectileKind =
   | 'drone'
   | 'enemy_orb'
   | 'wave_slash'
-  | 'beam_spark';
+  | 'beam_spark'
+  | 'silver_arrow'
+  | 'phantom_needle'
+  | 'transfix_bolt';
 
 export interface ProjectileState {
   id: number;
@@ -356,6 +369,7 @@ export type DraftOptionKind =
   | 'evolution'
   | 'new_passive'
   | 'upgrade_passive'
+  | 'trait'
   | 'heal_shards';
 
 export interface DraftOption {
@@ -365,12 +379,14 @@ export interface DraftOption {
   evolutionId?: string;
   title: string;
   subtitle: string;
-  badge: 'NEW' | 'UPGRADE' | 'EVOLUTION' | 'PASSIVE' | 'BONUS';
+  badge: 'NEW' | 'UPGRADE' | 'EVOLUTION' | 'PASSIVE' | 'TRAIT' | 'CAPSTONE' | 'BONUS';
   description: string;
   accentColor: string;
   tags: readonly BuildTag[];
   currentLevel?: number;
   nextLevel?: number;
+  traitCategory?: TraitCategory;
+  isCapstone?: boolean;
 }
 
 export interface RunSummary {
@@ -443,6 +459,8 @@ export interface ISimWorld {
   rerollDraft(): boolean;
   banishDraftOption(optionId: string): boolean;
   returnToHub(): void;
+  toggleAutoAim(): void;
+  toggleAutoAttack(): void;
 
   // Hub & meta commands
   selectClass(classId: string): boolean;

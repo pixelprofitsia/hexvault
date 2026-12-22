@@ -165,6 +165,9 @@ export function applyDamageToEnemy(
   if (enemy.markedTimer > 0) {
     dmg *= 1.25;
   }
+  if (enemy.fragileTimer > 0) {
+    dmg *= 1.25;
+  }
   if (enemy.state === 'stunned' || (enemy.role === 'charger' && enemy.state === 'recover')) {
     dmg *= hasTagPerk(player, 'kinetic') ? 1.5 : 1.35;
   }
@@ -607,12 +610,48 @@ export function updateProjectiles(ctx: CombatContext, dt: number): void {
         if (dx * dx + dy * dy > hitR * hitR) continue;
 
         p.hitEnemyIds.push(e.id);
+        const isTransfix = p.kind === 'transfix_bolt';
+        if (isTransfix) {
+          e.fragileTimer = Math.max(e.fragileTimer, 3.5);
+        }
         applyDamageToEnemy(ctx, e, p.damage, p.sourceId, {
-          isCrit: p.isCrit ? true : undefined,
+          // Phantom Needles roll crit strictly once at spawn so visuals, damage, and Soul Skewer splits stay 100% synced
+          isCrit: p.kind === 'phantom_needle' ? p.isCrit : p.isCrit ? true : undefined,
           knockback: p.knockback,
           kbFromX: p.prevX,
           kbFromY: p.prevY,
+          applySlowSec: p.sourceId === 'transfixion:lance' ? 1.4 : undefined,
         });
+
+        // Soul Skewer Lv 5 Evolution: needle crits burst into 2 extra phantom shards!
+        if (p.sourceId === 'phantom_needles:split' && p.isCrit) {
+          const speed = Math.hypot(p.vx, p.vy) || 920;
+          for (let s = 0; s < 2; s++) {
+            const shard = pool.acquire();
+            if (!shard) break;
+            const ang = p.angle + (s === 0 ? -0.45 : 0.45);
+            shard.friendly = true;
+            shard.kind = 'phantom_needle';
+            shard.sourceId = 'phantom_needles:shard';
+            shard.x = e.x;
+            shard.y = e.y;
+            shard.prevX = e.x;
+            shard.prevY = e.y;
+            shard.vx = Math.cos(ang) * speed;
+            shard.vy = Math.sin(ang) * speed;
+            shard.angle = ang;
+            shard.radius = 5;
+            shard.damage = Math.max(4, Math.round(p.damage * 0.6));
+            shard.knockback = 60;
+            shard.pierceLeft = 2;
+            shard.bouncesLeft = 0;
+            shard.life = 0.45;
+            shard.maxLife = 0.45;
+            shard.color = '#A855F7';
+            shard.accentColor = '#00F0FF';
+            shard.hitEnemyIds.push(e.id);
+          }
+        }
 
         // Bounce toward next nearest unhit enemy if bounces remain
         if (p.bouncesLeft > 0) {

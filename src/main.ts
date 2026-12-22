@@ -70,7 +70,12 @@ async function bootstrap(): Promise<void> {
     const modalLocked = world.phase === 'hub' ? campDrawerOpen : world.phase !== 'running';
     inputManager.setModalOpen(modalLocked);
   };
+  const syncControlModes = (): void => {
+    inputManager.setAutoAttackEnabled(world.player.autoAttackEnabled);
+    inputManager.setAutoAimEnabled(world.player.autoAimLocked);
+  };
   inputManager.setModalOpen(false);
+  syncControlModes();
 
   let debugOpen = isParamEnabled('debug');
   let slowMoRemainingSec = 0;
@@ -162,6 +167,7 @@ async function bootstrap(): Promise<void> {
       }
 
       syncModalLocked();
+      syncControlModes();
 
       if (world.phase === 'running' || (world.phase === 'hub' && !campDrawerOpen)) {
         const prevMapId = world.map.id;
@@ -184,6 +190,7 @@ async function bootstrap(): Promise<void> {
       }
 
       syncModalLocked();
+      syncControlModes();
       if (forceUi) {
         publishUi(true);
       }
@@ -276,6 +283,12 @@ async function bootstrap(): Promise<void> {
         world.updateSettings(intent.patch);
         audio.applySettings(world.save.settings);
         break;
+      case 'toggle_auto_aim':
+        world.toggleAutoAim();
+        break;
+      case 'toggle_auto_attack':
+        world.toggleAutoAttack();
+        break;
       case 'debug_spawn_enemies':
         world.debugSpawnEnemies(intent.count, intent.role);
         break;
@@ -308,6 +321,7 @@ async function bootstrap(): Promise<void> {
     }
 
     syncModalLocked();
+    syncControlModes();
     publishUi(true);
   };
 

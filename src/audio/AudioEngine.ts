@@ -271,6 +271,21 @@ export class AudioEngine {
               playCleave(ctx, combat, false);
             }
             break;
+          case 'silver_warbow':
+            if (this.limiter.tryAcquire('w_bow', 85, now, { priority: 'low' })) {
+              playBolt(ctx, combat);
+            }
+            break;
+          case 'phantom_needles':
+            if (this.limiter.tryAcquire('w_needles', 80, now, { priority: 'low' })) {
+              playRicochet(ctx, combat, false);
+            }
+            break;
+          case 'transfixion':
+            if (this.limiter.tryAcquire('w_transfix', 110, now, { priority: 'low' })) {
+              playChain(ctx, combat);
+            }
+            break;
           case 'ricochet_repeater':
             if (this.limiter.tryAcquire('w_bolt', 95, now, { priority: 'low' })) {
               if (ev.evolved) {
@@ -315,6 +330,7 @@ export class AudioEngine {
             break;
           case 'fan_burst':
           case 'fan_the_hammer':
+          case 'piercing_volley':
             playRicochet(ctx, combat, true);
             break;
           case 'projectile_erase_nova':

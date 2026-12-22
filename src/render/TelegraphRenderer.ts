@@ -72,6 +72,11 @@ export class TelegraphRenderer {
     // 5. Shielder 120-degree Frontal Energy Arcs & Buff Tethers
     this.drawShielderArcsAndTethers(world, eOverlay);
 
+    // 5b. Halls of Torment 2:1 Isometric Aim Cone & Directional Pointer (hidden in Camp)
+    if (!world.map.isCamp && world.phase === 'running') {
+      this.drawHeroAimIndicator(world, eOverlay, heroWorldX, heroWorldY);
+    }
+
     // 6. Crisp 60 FPS Isometric Touch Drag-Aim Preview (honest world-to-iso geometry)
     if (touchAimPreview && touchAimPreview.active && touchAimPreview.slot) {
       this.drawTouchAimPreview(world, eOverlay, heroWorldX, heroWorldY, touchAimPreview);
@@ -798,6 +803,86 @@ export class TelegraphRenderer {
           .stroke({ width: 1.5, color: COMIC_PALETTE.inkNum });
       }
     }
+  }
+
+  /**
+   * Renders an authentic *Halls of Torment* 2:1 isometric directional aim cone & sharp pointer
+   * around the Hero during combat. Widens dynamically with Tier V SPREAD, color-codes
+   * Manual Aim (emerald-gold) vs Auto-Aim (crisp cyan), and dims slightly when Manual Attack is idle.
+   */
+  private drawHeroAimIndicator(
+    world: ISimWorld,
+    g: Graphics,
+    hwx: number,
+    hwy: number,
+  ): void {
+    const player = world.player;
+    const angle = player.aimAngle;
+    const isManualAim = !player.autoAimLocked;
+    const primaryWeapon = player.weapons[0];
+    const manualIdle =
+      !player.autoAttackEnabled && (primaryWeapon ? primaryWeapon.cooldownTimer <= 0.01 : true);
+    const dimMult = manualIdle ? 0.56 : 1.0;
+
+    // Base 16-degree precision cone, widening smoothly up to ~68 degrees with Tier V SPREAD
+    const spreadDeg = Math.max(16, Math.min(72, 16 + (player.spreadAngleBonusDeg ?? 0)));
+    const halfSpreadRad = ((spreadDeg * Math.PI) / 180) * 0.5;
+    const a0 = angle - halfSpreadRad;
+    const a1 = angle + halfSpreadRad;
+
+    const coneColor = isManualAim ? COMIC_PALETTE.emeraldNum : COMIC_PALETTE.cyanNum;
+    const tipColor = isManualAim ? COMIC_PALETTE.goldNum : COMIC_PALETTE.paperWhiteNum;
+    const coneR = 96;
+
+    // Translucent 2:1 isometric cone wash + subtle flanking sightlines
+    this.traceIsoWedge(g, hwx, hwy, coneR, a0, a1, 14);
+    g.fill({ color: coneColor, alpha: (isManualAim ? 0.14 : 0.08) * dimMult });
+
+    // Outer arc rim
+    this.traceIsoArc(g, hwx, hwy, coneR, a0, a1, 14);
+    g.stroke({
+      width: isManualAim ? 2.4 : 1.8,
+      color: coneColor,
+      alpha: (isManualAim ? 0.65 : 0.42) * dimMult,
+      cap: 'round',
+    });
+
+    // Subtle flanking boundary rails (26u -> 96u)
+    const c0 = Math.cos(a0);
+    const s0 = Math.sin(a0);
+    const c1 = Math.cos(a1);
+    const s1 = Math.sin(a1);
+    g.moveTo(worldToIsoX(hwx + c0 * 28, hwy + s0 * 28), worldToIsoY(hwx + c0 * 28, hwy + s0 * 28))
+      .lineTo(worldToIsoX(hwx + c0 * coneR, hwy + s0 * coneR), worldToIsoY(hwx + c0 * coneR, hwy + s0 * coneR))
+      .moveTo(worldToIsoX(hwx + c1 * 28, hwy + s1 * 28), worldToIsoY(hwx + c1 * 28, hwy + s1 * 28))
+      .lineTo(worldToIsoX(hwx + c1 * coneR, hwy + s1 * coneR), worldToIsoY(hwx + c1 * coneR, hwy + s1 * coneR))
+      .stroke({ width: 1.5, color: coneColor, alpha: (isManualAim ? 0.48 : 0.28) * dimMult });
+
+    // Crisp directional arrow chevron at ~66u world radius along exact aimAngle
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const nx = -dy;
+    const ny = dx;
+    const tipDist = 74;
+    const baseDist = 56;
+    const notchDist = 61;
+    const halfWing = 11;
+
+    g.poly(
+      [
+        worldToIsoX(hwx + dx * tipDist, hwy + dy * tipDist),
+        worldToIsoY(hwx + dx * tipDist, hwy + dy * tipDist),
+        worldToIsoX(hwx + dx * baseDist + nx * halfWing, hwy + dy * baseDist + ny * halfWing),
+        worldToIsoY(hwx + dx * baseDist + nx * halfWing, hwy + dy * baseDist + ny * halfWing),
+        worldToIsoX(hwx + dx * notchDist, hwy + dy * notchDist),
+        worldToIsoY(hwx + dx * notchDist, hwy + dy * notchDist),
+        worldToIsoX(hwx + dx * baseDist - nx * halfWing, hwy + dy * baseDist - ny * halfWing),
+        worldToIsoY(hwx + dx * baseDist - nx * halfWing, hwy + dy * baseDist - ny * halfWing),
+      ],
+      true,
+    )
+      .fill({ color: tipColor, alpha: 0.92 * dimMult })
+      .stroke({ width: 2.2, color: COMIC_PALETTE.inkNum, alpha: 0.88 * dimMult, join: 'round' });
   }
 
   private drawTouchAimPreview(

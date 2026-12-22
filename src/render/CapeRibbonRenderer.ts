@@ -163,11 +163,13 @@ export class CapeRibbonRenderer {
     const resolvedLeft = facingLeft !== undefined ? facingLeft : ndx < -0.08;
 
     const useMedieval = this.registry.hasMedievalAtlas();
+    const dashKey = isMounted
+      ? 'mount_mounted_1'
+      : classId === 'huntress_archer'
+        ? 'hero_archer_dash'
+        : 'hero_knight_dash';
     const medievalTex = useMedieval
-      ? this.registry.getMedievalFlashTexture(
-          isMounted ? 'mount_mounted_1' : 'hero_knight_dash',
-          resolvedLeft,
-        )
+      ? this.registry.getMedievalFlashTexture(dashKey, resolvedLeft)
       : null;
     const heroTex = medievalTex ?? this.registry.getFlashTexture(this.registry.getHeroKey(classId));
 
@@ -185,7 +187,11 @@ export class CapeRibbonRenderer {
     slot.magentaSprite.visible = !reducedFlash;
 
     if (medievalTex) {
-      const targetScale = isMounted ? 108 / 194 : 76 / 146;
+      const targetScale = isMounted
+        ? 108 / 194
+        : classId === 'huntress_archer'
+          ? 74 / 135
+          : 76 / 146;
       const anchorY = isMounted ? 0.78 : 0.72;
       slot.cyanSprite.anchor.set(0.5, anchorY);
       slot.magentaSprite.anchor.set(0.5, anchorY);
@@ -347,6 +353,13 @@ export class CapeRibbonRenderer {
         fill: COMIC_PALETTE.violetNum,
         highlight: 0xc98bff,
         lining: COMIC_PALETTE.cyanNum,
+      };
+    }
+    if (player.classId === 'huntress_archer') {
+      return {
+        fill: 0x165b44,
+        highlight: 0x34d399,
+        lining: COMIC_PALETTE.ivoryPlateNum,
       };
     }
     if (player.classId === 'arc_smith') {

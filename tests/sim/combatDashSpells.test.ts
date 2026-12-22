@@ -127,7 +127,9 @@ describe('Combat, i-Frame Dash, Active Spells, Vaulting & Pillar Ricochet', () =
   });
 
   it('activates all 3 Active Item Spells on cooldown and scales spell damage with in-run power', () => {
-    const world = new SimWorld(createDefaultSave());
+    const save = createDefaultSave();
+    save.settings.autoAim = false; // Manual aim east (+X) to test deterministic spell scaling against target dummies
+    const world = new SimWorld(save);
     world.startRun(303);
 
     // 1. Cast Weapon Active alone against a high-HP target to measure clean Lv 1 baseline damage

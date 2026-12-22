@@ -13,6 +13,9 @@ interface RunHudProps {
 
 const WEAPON_ABBR: Record<string, string> = {
   arc_cleaver: 'SWD',
+  silver_warbow: 'BOW',
+  phantom_needles: 'NDL',
+  transfixion: 'TRN',
   ricochet_repeater: 'RIC',
   saw_orbitals: 'ORB',
   arc_chain_coil: 'ARC',
@@ -23,6 +26,7 @@ const WEAPON_ABBR: Record<string, string> = {
 const SPELL_SHORT_LABELS: Record<string, string> = {
   flash_cleave: 'CLEAVE',
   cleave_wave: 'CLEAVE',
+  piercing_volley: 'VOLLEY',
   fan_the_hammer: 'VOLLEY',
   fan_burst: 'VOLLEY',
   aegis_nova: 'SHIELD',
@@ -122,7 +126,15 @@ const TouchControlsOverlay: React.FC<TouchControlsOverlayProps> = ({
   }, [touchAdapter]);
 
   const joy = touchAdapter?.getJoystickVisual();
+  const aimPad = touchAdapter?.getAimPadVisual();
   const drag = touchAdapter?.getActionDragVisual();
+  const showManualAimPad = !player.autoAimLocked || !player.autoAttackEnabled;
+
+  useEffect(() => {
+    if (!showManualAimPad) {
+      touchAdapter?.resetAimPad();
+    }
+  }, [showManualAimPad, touchAdapter]);
 
   const handleJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -143,6 +155,27 @@ const TouchControlsOverlay: React.FC<TouchControlsOverlayProps> = ({
   const handleJoyUp = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     touchAdapter?.onJoystickPointerUp(e.pointerId);
+  };
+
+  const handleAimPadDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events may not have an active native pointer ID
+    }
+    touchAdapter?.onAimPadPointerDown(e.pointerId, e.clientX, e.clientY);
+  };
+
+  const handleAimPadMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    touchAdapter?.onAimPadPointerMove(e.pointerId, e.clientX, e.clientY);
+  };
+
+  const handleAimPadUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    touchAdapter?.onAimPadPointerUp(e.pointerId);
   };
 
   const handleActionDown = (slot: TouchAimSlot) => (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -213,6 +246,40 @@ const TouchControlsOverlay: React.FC<TouchControlsOverlayProps> = ({
           <div
             className="hv-touch-joy-knob"
             style={{ left: joy.knobX, top: joy.knobY }}
+            aria-hidden="true"
+          />
+        </>
+      )}
+
+      {/* RIGHT 52% TWIN-STICK MANUAL AIM / HOLD-FIRE PAD (strictly below right-thumb skill fan) */}
+      {showManualAimPad && (
+        <div
+          className="hv-touch-aim-surface"
+          onPointerDown={handleAimPadDown}
+          onPointerMove={handleAimPadMove}
+          onPointerUp={handleAimPadUp}
+          onPointerCancel={handleAimPadUp}
+          onLostPointerCapture={handleAimPadUp}
+          aria-label={!player.autoAimLocked ? 'Manual Aim Pad' : 'Hold to Fire Pad'}
+        >
+          {!aimPad?.active && (
+            <div className="hv-touch-aim-hint" aria-hidden="true">
+              {!player.autoAimLocked ? 'AIM' : 'FIRE'}
+            </div>
+          )}
+        </div>
+      )}
+
+      {showManualAimPad && aimPad?.active && (
+        <>
+          <div
+            className="hv-touch-aim-ring"
+            style={{ left: aimPad.originX, top: aimPad.originY }}
+            aria-hidden="true"
+          />
+          <div
+            className="hv-touch-aim-knob"
+            style={{ left: aimPad.knobX, top: aimPad.knobY }}
             aria-hidden="true"
           />
         </>
@@ -446,8 +513,8 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
     ? {
         dash: 'LB',
         dashSub: 'A',
-        weapon: 'RT',
-        weaponSub: 'X',
+        weapon: player.autoAttackEnabled ? 'RT' : 'X',
+        weaponSub: player.autoAttackEnabled ? 'X' : '',
         offhand: 'LT',
         offhandSub: 'B',
         mount: 'RB',
@@ -457,7 +524,7 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
         dash: 'SPC',
         dashSub: 'SHF',
         weapon: 'Q',
-        weaponSub: 'LMB',
+        weaponSub: player.autoAttackEnabled ? 'LMB' : '',
         offhand: 'E',
         offhandSub: 'RMB',
         mount: 'R',
@@ -621,6 +688,30 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
           <div className="hv-m-controls">
             <button
               type="button"
+              className={`hv-btn hv-btn--sm hv-m-top-btn hv-interactive ${
+                player.autoAimLocked ? 'hv-hot-toggle--auto' : 'hv-hot-toggle--manual'
+              }`}
+              data-ui-interactive="true"
+              onClick={() => bridge.dispatch({ type: 'toggle_auto_aim' })}
+              aria-label="Toggle Auto-Aim or Manual Aim"
+              aria-pressed={player.autoAimLocked}
+            >
+              <span>{player.autoAimLocked ? 'AIM:AUTO' : 'AIM:MAN'}</span>
+            </button>
+            <button
+              type="button"
+              className={`hv-btn hv-btn--sm hv-m-top-btn hv-interactive ${
+                player.autoAttackEnabled ? 'hv-hot-toggle--atk-auto' : 'hv-hot-toggle--atk-hold'
+              }`}
+              data-ui-interactive="true"
+              onClick={() => bridge.dispatch({ type: 'toggle_auto_attack' })}
+              aria-label="Toggle Auto-Attack or Hold to Fire"
+              aria-pressed={player.autoAttackEnabled}
+            >
+              <span>{player.autoAttackEnabled ? 'ATK:AUTO' : 'ATK:HOLD'}</span>
+            </button>
+            <button
+              type="button"
               className={`hv-btn hv-btn--sm hv-m-top-btn hv-interactive ${autoCastOn ? 'hv-btn--emerald' : ''}`}
               data-ui-interactive="true"
               onClick={() =>
@@ -629,20 +720,21 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
                   patch: { autoCastActives: !autoCastOn },
                 })
               }
-              aria-label="Toggle Auto-Cast Actives"
+              aria-label="Toggle Auto-Cast Active Skills"
+              aria-pressed={autoCastOn}
             >
-              <span>AUTO</span>
+              <span>SKL</span>
             </button>
-              <button
-                type="button"
-                className="hv-btn hv-btn--sm hv-m-top-btn hv-interactive"
-                data-ui-interactive="true"
-                onClick={() => bridge.dispatch({ type: 'toggle_pause' })}
-                aria-label="Pause Game"
-              >
-                <span>❚❚</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              className="hv-btn hv-btn--sm hv-m-top-btn hv-interactive"
+              data-ui-interactive="true"
+              onClick={() => bridge.dispatch({ type: 'toggle_pause' })}
+              aria-label="Pause Game"
+            >
+              <span>❚❚</span>
+            </button>
+          </div>
           </div>
 
           <div className={`hv-objective-pill hv-objective-pill--mobile hv-objective-pill--${objective.tone}`}>
@@ -824,7 +916,7 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
             </div>
           </div>
 
-          {/* TOP-RIGHT: Kills, Auto-Aim Badge, Pause Button */}
+          {/* TOP-RIGHT: Kills, HoT Aim/Attack Mode Toggles, Pause Button */}
           <div className="hv-hud-tr">
             <div className="hv-hud-tr-row">
               <div className="hv-stat-chip hv-tabular">
@@ -832,16 +924,32 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
                   KO {player.kills}
                 </span>
               </div>
-              <div
-                className="hv-stat-chip"
-                style={{
-                  borderColor: player.autoAimLocked ? '#00F5A0' : '#0B0A14',
-                  color: player.autoAimLocked ? '#00F5A0' : '#B5B3D6',
-                }}
-                title="Press Tab to toggle Auto-Aim Lock"
+              <button
+                type="button"
+                className={`hv-btn hv-btn--sm hv-hot-toggle hv-interactive ${
+                  player.autoAimLocked ? 'hv-hot-toggle--auto' : 'hv-hot-toggle--manual'
+                }`}
+                data-ui-interactive="true"
+                onClick={() => bridge.dispatch({ type: 'toggle_auto_aim' })}
+                title="Toggle Auto-Aim / Cursor Aim (Tab)"
+                aria-label="Toggle Auto-Aim"
+                aria-pressed={player.autoAimLocked}
               >
-                <span className="hv-unskew">{player.autoAimLocked ? 'AIM: AUTO' : 'AIM: FREE'}</span>
-              </div>
+                <span>{player.autoAimLocked ? 'AIM: AUTO' : 'AIM: MANUAL'}</span>
+              </button>
+              <button
+                type="button"
+                className={`hv-btn hv-btn--sm hv-hot-toggle hv-interactive ${
+                  player.autoAttackEnabled ? 'hv-hot-toggle--atk-auto' : 'hv-hot-toggle--atk-hold'
+                }`}
+                data-ui-interactive="true"
+                onClick={() => bridge.dispatch({ type: 'toggle_auto_attack' })}
+                title="Toggle Auto-Attack / Hold LMB to Fire (T)"
+                aria-label="Toggle Auto-Attack"
+                aria-pressed={player.autoAttackEnabled}
+              >
+                <span>{player.autoAttackEnabled ? 'ATK: AUTO' : 'ATK: HOLD'}</span>
+              </button>
               <button
                 type="button"
                 className="hv-btn hv-btn--sm hv-interactive"
@@ -913,7 +1021,7 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
                   )}
                   <div className="hv-unskew" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                     <span className="hv-spell-key">{glyph}</span>
-                    <span className="hv-spell-subkey">{subGlyph}</span>
+                    {subGlyph && <span className="hv-spell-subkey">{subGlyph}</span>}
                   </div>
                   <span
                     className="hv-unskew hv-spell-label"
@@ -946,8 +1054,10 @@ export const RunHud: React.FC<RunHudProps> = ({ snapshot, bridge, touchAdapter =
         >
           <span className="hv-unskew">
             {isTouch
-              ? 'Left Thumb: Move  •  Attacks Auto-Fire  •  Tap Right Buttons for Skills'
-              : 'WASD: Move  •  Attacks Auto-Fire  •  Space: Dash  •  Q / E / R: Skills'}
+              ? !player.autoAimLocked
+                ? 'Left Thumb: Move  •  Drag Right Half: Aim  •  Tap Buttons for Skills'
+                : 'Left Thumb: Move  •  Tap AIM/ATK to Toggle  •  Tap Right Buttons for Skills'
+              : 'WASD: Move  •  Tab: Auto/Manual Aim  •  T: Auto/Hold Attack  •  Space: Dash  •  Q/E/R: Skills'}
           </span>
         </div>
       )}

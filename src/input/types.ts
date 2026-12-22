@@ -38,6 +38,8 @@ export interface InputFrame {
   dashDirY: number;
   hasDashAim: boolean;
   autoAimLockToggle: boolean;
+  autoAttackToggle: boolean;
+  primaryFireHeld: boolean;
   dashPressed: boolean;
   weaponActivePressed: boolean;
   offhandActivePressed: boolean;
@@ -82,6 +84,8 @@ export function createEmptyInputFrame(deviceType: InputDeviceType = 'kbm'): Inpu
     dashDirY: 0,
     hasDashAim: false,
     autoAimLockToggle: false,
+    autoAttackToggle: false,
+    primaryFireHeld: false,
     dashPressed: false,
     weaponActivePressed: false,
     offhandActivePressed: false,

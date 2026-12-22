@@ -110,7 +110,8 @@ function createInitialPlayer(
     vy: 0,
     facingAngle: 0,
     aimAngle: 0,
-    autoAimLocked: false,
+    autoAimLocked: save.settings.autoAim ?? true,
+    autoAttackEnabled: save.settings.autoAttack ?? true,
     hurtboxRadius: 12,
     visualRadius: 20,
 
@@ -127,9 +128,16 @@ function createInitialPlayer(
     damageMult: 1,
     areaMult: 1,
     hasteMult: 1,
-    critChance: 0.08,
+    critChance: cls.baseCritChance ?? 0.08,
     critDamageMult: 1.75,
     activeCdrMult: 1,
+    multistrikeChance: 0,
+    forcePierceBonus: 0,
+    mainDamageMult: 1,
+    baseArrowsBonus: 0,
+    spreadAngleBonusDeg: 0,
+    regenPerSec: 0,
+    traits: {},
 
     dashCharges: cls.dashCharges,
     maxDashCharges: cls.dashCharges,
@@ -481,8 +489,11 @@ export class SimWorld implements ISimWorld {
       },
     ];
     this._player.passives = [];
+    this._player.traits = {};
     this._player.banishedIds = [];
     this._player.unbankedBlueprints = [];
+    this._player.autoAimLocked = this._save.settings.autoAim;
+    this._player.autoAttackEnabled = this._save.settings.autoAttack;
 
     const hubStats = computeHubGearStats(this._save);
     this.cachedShieldRegenSec = hubStats.shieldRegenSec;
@@ -530,12 +541,22 @@ export class SimWorld implements ISimWorld {
 
     // 2. Player Dash, Movement, Pylons, XP Gems & Shared Timers
     this.dashSystem.update(this.ctx, input, dt);
+    const prevAutoAim = this._player.autoAimLocked;
+    const prevAutoAttack = this._player.autoAttackEnabled;
     const leveledUp = updateMovementAndWorldTimers(
       this.ctx,
       input,
       dt,
       this.cachedShieldRegenSec,
     );
+    if (
+      this._player.autoAimLocked !== prevAutoAim ||
+      this._player.autoAttackEnabled !== prevAutoAttack
+    ) {
+      this._save.settings.autoAim = this._player.autoAimLocked;
+      this._save.settings.autoAttack = this._player.autoAttackEnabled;
+      this.notifySaveChanged();
+    }
 
     // 3. Resolve current-tick Aim (manual override or smart auto-target), then Active Spells & Auto-Weapons
     this.autoWeaponSystem.updateAim(this.ctx, input);
@@ -631,7 +652,14 @@ export class SimWorld implements ISimWorld {
   banishDraftOption(optionId: string): boolean {
     if (this._phase !== 'level_up' || this._player.banishesRemaining <= 0) return false;
     const option = this._draftOptions.find((o) => o.id === optionId);
-    if (!option || option.kind === 'heal_shards' || option.kind === 'evolution') return false;
+    if (
+      !option ||
+      option.kind === 'heal_shards' ||
+      option.kind === 'evolution' ||
+      option.isCapstone
+    ) {
+      return false;
+    }
 
     this._player.banishesRemaining -= 1;
     if (!this._player.banishedIds.includes(option.targetId)) {
@@ -645,6 +673,34 @@ export class SimWorld implements ISimWorld {
     this.enterCampHub();
   }
 
+  toggleAutoAim(): void {
+    this._player.autoAimLocked = !this._player.autoAimLocked;
+    this._save.settings.autoAim = this._player.autoAimLocked;
+    this.events.emit({
+      type: 'callout',
+      x: this._player.x,
+      y: this._player.y - 34,
+      text: this._player.autoAimLocked ? 'AUTO-AIM ON' : 'MANUAL AIM',
+      color: this._player.autoAimLocked ? '#00F0FF' : '#FFE600',
+      scale: 0.95,
+    });
+    this.notifySaveChanged();
+  }
+
+  toggleAutoAttack(): void {
+    this._player.autoAttackEnabled = !this._player.autoAttackEnabled;
+    this._save.settings.autoAttack = this._player.autoAttackEnabled;
+    this.events.emit({
+      type: 'callout',
+      x: this._player.x,
+      y: this._player.y - 46,
+      text: this._player.autoAttackEnabled ? 'AUTO-ATTACK ON' : 'MANUAL FIRE',
+      color: this._player.autoAttackEnabled ? '#00F5A0' : '#FFE600',
+      scale: 0.95,
+    });
+    this.notifySaveChanged();
+  }
+
   // =========================================================================
   // Hub & Meta Commands
   // =========================================================================
@@ -653,6 +709,22 @@ export class SimWorld implements ISimWorld {
     const ok = applySelectClass(this._save, classId);
     if (ok) {
       this._player.classId = classId;
+      // Ergonomic class weapon auto-pairing: Silver Archer <-> Silver Warbow, White Paladin <-> Ivory Greatsword
+      if (
+        classId === 'huntress_archer' &&
+        this._save.ownedGear['silver_warbow'] &&
+        this._save.equippedGear.weapon === 'arc_cleaver'
+      ) {
+        applyEquipGear(this._save, 'silver_warbow');
+        this._player.equippedGear = { ...this._save.equippedGear };
+      } else if (
+        classId === 'vanguard' &&
+        this._save.ownedGear['arc_cleaver'] &&
+        this._save.equippedGear.weapon === 'silver_warbow'
+      ) {
+        applyEquipGear(this._save, 'arc_cleaver');
+        this._player.equippedGear = { ...this._save.equippedGear };
+      }
       this.refreshCampPlayerStatsInPlace();
       this.notifySaveChanged();
     }
@@ -688,6 +760,12 @@ export class SimWorld implements ISimWorld {
 
   updateSettings(patch: Partial<VisualSettings>): void {
     this._save.settings = { ...this._save.settings, ...patch };
+    if (patch.autoAim !== undefined) {
+      this._player.autoAimLocked = patch.autoAim;
+    }
+    if (patch.autoAttack !== undefined) {
+      this._player.autoAttackEnabled = patch.autoAttack;
+    }
     this.notifySaveChanged();
   }
 
@@ -799,8 +877,11 @@ export class SimWorld implements ISimWorld {
     this._player.aimAngle = 0;
     this._player.weapons = [];
     this._player.passives = [];
+    this._player.traits = {};
     this._player.banishedIds = [];
     this._player.unbankedBlueprints = [];
+    this._player.autoAimLocked = this._save.settings.autoAim;
+    this._player.autoAttackEnabled = this._save.settings.autoAttack;
 
     const hubStats = computeHubGearStats(this._save);
     this.cachedShieldRegenSec = hubStats.shieldRegenSec;
@@ -851,6 +932,8 @@ export class SimWorld implements ISimWorld {
     campInput.dashDirY = input.dashDirY;
     campInput.hasDashAim = input.hasDashAim;
     campInput.autoAimLockToggle = false;
+    campInput.autoAttackToggle = false;
+    campInput.primaryFireHeld = false;
     campInput.dashPressed = input.dashPressed;
     campInput.weaponActivePressed = false;
     campInput.offhandActivePressed = false;
@@ -956,6 +1039,7 @@ export class SimWorld implements ISimWorld {
     const isElite = enemy.isElite;
     const isBoss = role === 'boss';
     const wasMarked = enemy.markedTimer > 0;
+    const wasFragile = enemy.fragileTimer > 0;
     const enemyId = enemy.id;
 
     // Release enemy slot immediately so recursive AoE death effects never re-kill it
@@ -1045,6 +1129,33 @@ export class SimWorld implements ISimWorld {
         mini.maxLife = 2.0;
         mini.tickTimer = 0.1;
         mini.color = '#00F5A0';
+      }
+    }
+
+    // Shatter Verdict Lv 5 Evolution (Transfixion): Fragile enemies erupt in a void blast on death!
+    if (
+      wasFragile &&
+      killerSourceId !== 'transfixion_shatter' &&
+      this._player.weapons.some((w) => w.evolutionId === 'shatter_verdict')
+    ) {
+      const blastR = 115 * this._player.areaMult;
+      const blastDmg = Math.round(36 * this._player.damageMult);
+      const count = this.spatialHash.queryRadius(ex, ey, blastR + 24, this.ctx.queryBuf);
+      const enemies = this.pools.enemies.items;
+      for (let i = 0; i < count; i++) {
+        const other = enemies[this.ctx.queryBuf[i]!]!;
+        if (!other.active || other.hp <= 0) continue;
+        const dx = other.x - ex;
+        const dy = other.y - ey;
+        const r = blastR + other.radius;
+        if (dx * dx + dy * dy <= r * r) {
+          applyDamageToEnemy(this.ctx, other, blastDmg, 'transfixion_shatter', {
+            bypassShield: true,
+            knockback: 180,
+            kbFromX: ex,
+            kbFromY: ey,
+          });
+        }
       }
     }
 

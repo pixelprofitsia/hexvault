@@ -29,6 +29,10 @@ export interface TouchFrameState {
   hasSpellAim: boolean;
   spellAimDirX: number;
   spellAimDirY: number;
+  hasManualAimPad: boolean;
+  manualAimPadDirX: number;
+  manualAimPadDirY: number;
+  primaryFireHeld: boolean;
   pausePressed: boolean;
   hasActivity: boolean;
   touchDetected: boolean;
@@ -46,6 +50,7 @@ export interface CancelRectLike {
 
 const JOYSTICK_RADIUS = 56;
 const JOYSTICK_DEADZONE = 0.15;
+const AIM_PAD_DEADZONE_PX = 8;
 const ACTION_DRAG_THRESHOLD_PX = 14;
 const ACTION_DRAG_MAX_PX = 68;
 const ACTION_KNOB_MAX_PX = 30;
@@ -53,11 +58,11 @@ const CANCEL_PULL_DIST_PX = 130;
 const CANCEL_RECT_PAD_PX = 14;
 
 /**
- * Brawl Stars / Hades Mobile style two-thumb TouchAdapter:
+ * Brawl Stars / Halls of Torment Mobile two-thumb TouchAdapter:
  * - Floating dynamic left-thumb joystick (spawns at touch-down, 56px clamp, 0.15 deadzone)
+ * - Right-half twin-stick manual aim pad (when AIM: MANUAL is active, isolated pointer ID)
  * - Right-thumb Tap-to-Auto-Cast (<14px) + Hold-Drag-to-Aim (>=14px) + Cancel Zone on all 4 slots
- * - Strict pointer ID isolation between left joystick and right action drag
- * - Supports `?mobile=1` forced touch mode for desktop testing
+ * - Strict pointer ID isolation across joystick, manual aim pad, and action drag
  */
 export class TouchAdapter {
   private moveX = 0;
@@ -66,6 +71,14 @@ export class TouchAdapter {
   // Floating dynamic left joystick state
   private joyPointerId: number | null = null;
   private joyVisual: TouchJoystickVisual = createEmptyTouchJoystickVisual(JOYSTICK_RADIUS);
+
+  // Right-half manual aim pad state (active when !autoAimLocked)
+  private aimPointerId: number | null = null;
+  private aimPadVisual: TouchJoystickVisual = createEmptyTouchJoystickVisual(JOYSTICK_RADIUS);
+  private manualAimActive = false;
+  private manualAimDirX = 1;
+  private manualAimDirY = 0;
+  private manualFireHeld = false;
 
   // Right-thumb Tap / Hold-Drag-to-Aim state
   private actionPointerId: number | null = null;
@@ -178,6 +191,10 @@ export class TouchAdapter {
     return this.joyVisual;
   }
 
+  public getAimPadVisual(): Readonly<TouchJoystickVisual> {
+    return this.aimPadVisual;
+  }
+
   public getAimPreview(): Readonly<TouchAimPreview> {
     return this.aimPreview;
   }
@@ -191,7 +208,11 @@ export class TouchAdapter {
   // =========================================================================
 
   public onJoystickPointerDown(pointerId: number, clientX: number, clientY: number): void {
-    if (this.joyPointerId !== null || pointerId === this.actionPointerId) {
+    if (
+      this.joyPointerId !== null ||
+      pointerId === this.actionPointerId ||
+      pointerId === this.aimPointerId
+    ) {
       return;
     }
     this.markTouchDetected();
@@ -257,6 +278,87 @@ export class TouchAdapter {
   }
 
   // =========================================================================
+  // RIGHT-HALF TWIN-STICK MANUAL AIM PAD (Halls of Torment Manual Aim Mode)
+  // =========================================================================
+
+  public onAimPadPointerDown(pointerId: number, clientX: number, clientY: number): void {
+    if (
+      this.aimPointerId !== null ||
+      pointerId === this.joyPointerId ||
+      pointerId === this.actionPointerId
+    ) {
+      return;
+    }
+    this.markTouchDetected();
+    this.aimPointerId = pointerId;
+    this.manualFireHeld = true;
+    this.aimPadVisual = {
+      active: true,
+      originX: clientX,
+      originY: clientY,
+      knobX: clientX,
+      knobY: clientY,
+      radius: JOYSTICK_RADIUS,
+    };
+    this.hadActivitySincePoll = true;
+    this.notifyVisualListeners();
+  }
+
+  public onAimPadPointerMove(pointerId: number, clientX: number, clientY: number): void {
+    if (pointerId !== this.aimPointerId) return;
+
+    const dx = clientX - this.aimPadVisual.originX;
+    const dy = clientY - this.aimPadVisual.originY;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(JOYSTICK_RADIUS, dist);
+    const nx = dist > 0.001 ? dx / dist : this.manualAimDirX;
+    const ny = dist > 0.001 ? dy / dist : this.manualAimDirY;
+
+    this.aimPadVisual = {
+      active: true,
+      originX: this.aimPadVisual.originX,
+      originY: this.aimPadVisual.originY,
+      knobX: this.aimPadVisual.originX + nx * clamped,
+      knobY: this.aimPadVisual.originY + ny * clamped,
+      radius: JOYSTICK_RADIUS,
+    };
+
+    if (dist >= AIM_PAD_DEADZONE_PX) {
+      this.manualAimActive = true;
+      this.manualAimDirX = nx;
+      this.manualAimDirY = ny;
+    }
+
+    this.manualFireHeld = true;
+    this.hadActivitySincePoll = true;
+    this.notifyVisualListeners();
+  }
+
+  public onAimPadPointerUp(pointerId: number): void {
+    if (pointerId !== this.aimPointerId) return;
+    this.aimPointerId = null;
+    this.manualFireHeld = false;
+    this.manualAimActive = false;
+    this.aimPadVisual = createEmptyTouchJoystickVisual(JOYSTICK_RADIUS);
+    this.notifyVisualListeners();
+  }
+
+  public onAimPadPointerCancel(pointerId: number): void {
+    this.onAimPadPointerUp(pointerId);
+  }
+
+  public resetAimPad(): void {
+    if (this.aimPointerId === null && !this.manualAimActive && !this.manualFireHeld) {
+      return;
+    }
+    this.aimPointerId = null;
+    this.manualFireHeld = false;
+    this.manualAimActive = false;
+    this.aimPadVisual = createEmptyTouchJoystickVisual(JOYSTICK_RADIUS);
+    this.notifyVisualListeners();
+  }
+
+  // =========================================================================
   // RIGHT-THUMB TAP-TO-AUTO-CAST / HOLD-DRAG-TO-AIM / CANCEL ZONE
   // =========================================================================
 
@@ -266,7 +368,11 @@ export class TouchAdapter {
     clientX: number,
     clientY: number,
   ): void {
-    if (this.actionPointerId !== null || pointerId === this.joyPointerId) {
+    if (
+      this.actionPointerId !== null ||
+      pointerId === this.joyPointerId ||
+      pointerId === this.aimPointerId
+    ) {
       return;
     }
     this.markTouchDetected();
@@ -465,12 +571,16 @@ export class TouchAdapter {
     this.pauseQueued = false;
   }
 
-  /** Clears every active touch pointer, joystick visual, aim preview, and queued press. */
+  /** Clears every active touch pointer, joystick/aim visuals, aim preview, and queued presses. */
   public resetAll(): void {
     this.joyPointerId = null;
     this.moveX = 0;
     this.moveY = 0;
     this.joyVisual = createEmptyTouchJoystickVisual(JOYSTICK_RADIUS);
+    this.aimPointerId = null;
+    this.manualAimActive = false;
+    this.manualFireHeld = false;
+    this.aimPadVisual = createEmptyTouchJoystickVisual(JOYSTICK_RADIUS);
     this.actionPointerId = null;
     this.actionSlot = null;
     this.actionDragVisual = {
@@ -504,11 +614,17 @@ export class TouchAdapter {
       hasSpellAim: this.hasSpellAimQueued,
       spellAimDirX: this.spellAimDirXQueued,
       spellAimDirY: this.spellAimDirYQueued,
+      hasManualAimPad: this.manualAimActive,
+      manualAimPadDirX: this.manualAimDirX,
+      manualAimPadDirY: this.manualAimDirY,
+      primaryFireHeld: this.manualFireHeld,
       pausePressed: this.pauseQueued,
       hasActivity:
         this.hadActivitySincePoll ||
         this.moveX !== 0 ||
         this.moveY !== 0 ||
+        this.manualAimActive ||
+        this.manualFireHeld ||
         this.dashQueued ||
         this.weaponQueued ||
         this.offhandQueued ||

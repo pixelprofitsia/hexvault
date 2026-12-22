@@ -12,6 +12,10 @@ export interface VisualSettings {
   screenShake: boolean;
   /** Optional chill/mobile assist: automatically casts off-cooldown Active Spells. */
   autoCastActives: boolean;
+  /** Halls of Torment-style Auto-Aim toggle (true = smart target, false = cursor/stick aim). */
+  autoAim: boolean;
+  /** Halls of Torment-style Auto-Attack toggle (true = auto-fire, false = hold primary fire). */
+  autoAttack: boolean;
   masterVolume: number;
   sfxVolume: number;
   muted: boolean;
@@ -62,6 +66,8 @@ export function createDefaultSettings(): VisualSettings {
     halftoneIntensity: 'full',
     screenShake: true,
     autoCastActives: false,
+    autoAim: true,
+    autoAttack: true,
     masterVolume: 0.8,
     sfxVolume: 0.85,
     muted: false,
@@ -73,10 +79,11 @@ export function createDefaultSave(): SaveState {
     version: SAVE_VERSION,
     shards: 0,
     bossCores: 0,
-    unlockedClasses: ['vanguard', 'arc_smith'],
+    unlockedClasses: ['vanguard', 'huntress_archer', 'arc_smith'],
     unlockedBlueprints: [],
     ownedGear: {
       arc_cleaver: { level: 1 },
+      silver_warbow: { level: 1 },
       aegis_grimoire: { level: 1 },
       slipstream_mantle: { level: 1 },
       volt_strider: { level: 1 },
@@ -126,6 +133,9 @@ export function migrateSave(raw: unknown): SaveState {
   const unlockedClasses = asStringArray(obj.unlockedClasses, base.unlockedClasses);
   if (!unlockedClasses.includes('vanguard')) {
     unlockedClasses.unshift('vanguard');
+  }
+  if (!unlockedClasses.includes('huntress_archer')) {
+    unlockedClasses.push('huntress_archer');
   }
   if (!unlockedClasses.includes('arc_smith')) {
     unlockedClasses.push('arc_smith');
@@ -216,6 +226,12 @@ export function migrateSave(raw: unknown): SaveState {
         typeof rawSettings.autoCastActives === 'boolean'
           ? rawSettings.autoCastActives
           : base.settings.autoCastActives,
+      autoAim:
+        typeof rawSettings.autoAim === 'boolean' ? rawSettings.autoAim : base.settings.autoAim,
+      autoAttack:
+        typeof rawSettings.autoAttack === 'boolean'
+          ? rawSettings.autoAttack
+          : base.settings.autoAttack,
       masterVolume:
         typeof rawSettings.masterVolume === 'number' && Number.isFinite(rawSettings.masterVolume)
           ? clamp(rawSettings.masterVolume, 0, 1)

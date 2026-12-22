@@ -15,7 +15,12 @@ export type WeaponArchetype =
   | 'orbital'
   | 'ground_dot'
   | 'chain_arc'
-  | 'homing_drone';
+  | 'homing_drone'
+  | 'warbow_volley'
+  | 'phantom_needles'
+  | 'transfixion';
+
+export type AutoWeaponArchetype = WeaponArchetype;
 
 export type ActiveSpellBehavior =
   | 'cleave_wave'
@@ -186,6 +191,37 @@ export interface TagPerkDef {
   params: Record<string, number>;
 }
 
+export type TraitCategory = 'weapon_proficiency' | 'proficient_stance' | 'dedication';
+
+export interface TraitStatDelta {
+  mainDamagePct?: number;
+  pierceBonus?: number;
+  critChancePct?: number;
+  critDmgPct?: number;
+  baseArrowsBonus?: number;
+  spreadAngleBonusDeg?: number;
+  hastePct?: number;
+  moveSpeedPct?: number;
+  multistrikeChancePct?: number;
+  pickupRadiusPct?: number;
+  maxHpFlat?: number;
+  regenPerSec?: number;
+  activeCdrPct?: number;
+}
+
+export interface TraitDef {
+  id: string;
+  name: string;
+  category: TraitCategory;
+  tier: 'core' | 'capstone';
+  maxRank: number;
+  requiresCategoryRanks?: number;
+  exclusiveGroup?: string;
+  accentColor: string;
+  desc: string;
+  statsPerRank: TraitStatDelta;
+}
+
 export interface ClassDef {
   id: string;
   name: string;
@@ -197,6 +233,7 @@ export interface ClassDef {
   unlockHint?: string;
   baseHp: number;
   baseMoveSpeed: number;
+  baseCritChance?: number;
   dashCharges: number;
   dashCooldownSec: number;
   autoWeaponSlots: number;

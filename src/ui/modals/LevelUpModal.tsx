@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { findTraitDef } from '@data/index';
 import type { DraftOption } from '@sim/types';
 import type { UiBridge, UiSnapshot } from '@ui/UiBridge';
 
@@ -7,18 +8,64 @@ interface LevelUpModalProps {
   bridge: UiBridge;
 }
 
+interface TopPillMeta {
+  label: string;
+  tone: 'weapon' | 'stance' | 'dedication' | 'capstone' | 'ability' | 'evo';
+}
+
+function getCardTopPill(option: DraftOption): TopPillMeta | null {
+  if (option.isCapstone || option.badge === 'CAPSTONE') {
+    return { label: '★ TIER V', tone: 'capstone' };
+  }
+  if (option.badge === 'EVOLUTION') {
+    return { label: 'EVOLUTION', tone: 'evo' };
+  }
+  if (option.kind === 'trait') {
+    if (option.traitCategory === 'weapon_proficiency') {
+      return { label: 'WEAPON', tone: 'weapon' };
+    }
+    if (option.traitCategory === 'proficient_stance') {
+      return { label: 'STANCE', tone: 'stance' };
+    }
+    if (option.traitCategory === 'dedication') {
+      return { label: 'DEDICATION', tone: 'dedication' };
+    }
+    return { label: 'TRAIT', tone: 'weapon' };
+  }
+  if (option.kind === 'new_weapon' || option.kind === 'upgrade_weapon') {
+    return { label: option.badge === 'NEW' ? 'NEW ABILITY' : 'ABILITY', tone: 'ability' };
+  }
+  if (option.badge === 'NEW') {
+    return { label: 'NEW', tone: 'ability' };
+  }
+  return null;
+}
+
 /**
  * Distinct, high-contrast 68–76px comic icon for instant <1s recognition.
- * Uses real Nano Banana Sword/Shield PNGs where applicable + bold bespoke SVGs.
+ * Uses real Nano Banana Warbow / Sword / Shield PNGs + bespoke SVGs for HoT Traits & Abilities.
  */
 function DraftIcon({ option }: { option: DraftOption }) {
   const id = option.targetId;
   const accent = option.accentColor || '#00F0FF';
-  const isEvo = option.badge === 'EVOLUTION';
+  const isSpecial = option.badge === 'EVOLUTION' || option.isCapstone || option.badge === 'CAPSTONE';
+
+  if (id === 'silver_warbow' || id.startsWith('wp_')) {
+    return (
+      <div className={`hv-min-icon ${isSpecial ? 'hv-min-icon--evo' : ''}`}>
+        <img
+          src="./assets/preview_warbow.png"
+          alt=""
+          className="hv-min-icon-img hv-min-icon-img--bow"
+          draggable={false}
+        />
+      </div>
+    );
+  }
 
   if (id === 'arc_cleaver') {
     return (
-      <div className={`hv-min-icon ${isEvo ? 'hv-min-icon--evo' : ''}`}>
+      <div className={`hv-min-icon ${isSpecial ? 'hv-min-icon--evo' : ''}`}>
         <img
           src="./assets/preview_sword.png"
           alt=""
@@ -31,7 +78,7 @@ function DraftIcon({ option }: { option: DraftOption }) {
 
   if (id.includes('aegis') || id.includes('shield')) {
     return (
-      <div className={`hv-min-icon ${isEvo ? 'hv-min-icon--evo' : ''}`}>
+      <div className={`hv-min-icon ${isSpecial ? 'hv-min-icon--evo' : ''}`}>
         <img
           src="./assets/preview_shield.png"
           alt=""
@@ -43,9 +90,65 @@ function DraftIcon({ option }: { option: DraftOption }) {
   }
 
   return (
-    <div className={`hv-min-icon ${isEvo ? 'hv-min-icon--evo' : ''}`}>
+    <div className={`hv-min-icon ${isSpecial ? 'hv-min-icon--evo' : ''}`}>
       <svg width="70" height="70" viewBox="0 0 76 76" aria-hidden="true">
-        {id === 'saw_orbitals' ? (
+        {id === 'phantom_needles' ? (
+          <g stroke="#0B0A14" strokeWidth="3" strokeLinejoin="round">
+            <polygon points="66,14 22,36 30,44" fill="#00F0FF" />
+            <polygon points="62,36 12,48 18,56" fill="#F8F7FF" />
+            <polygon points="50,12 12,24 18,32" fill="#00F5A0" />
+          </g>
+        ) : id === 'transfixion' ? (
+          <g stroke="#0B0A14" strokeWidth="3.2" strokeLinejoin="round">
+            <polygon points="38,8 62,38 38,68 14,38" fill="#A855F7" fillOpacity="0.4" />
+            <polygon points="66,12 16,52 24,60" fill="#FFE600" />
+            <circle cx="38" cy="38" r="8" fill="#FF1E6E" />
+          </g>
+        ) : id === 'st_barrage' ? (
+          <g stroke="#0B0A14" strokeWidth="3" strokeLinejoin="round">
+            <polygon points="64,18 46,16 50,23 16,32 18,38 52,29 52,36" fill="#00F5A0" />
+            <polygon points="66,38 48,34 51,41 14,48 16,54 53,47 52,54" fill="#00F0FF" />
+            <polygon points="58,56 42,52 44,58 20,63 21,68 46,63 45,69" fill="#FFE600" />
+          </g>
+        ) : id === 'st_quickdraw' ? (
+          <g stroke="#0B0A14" strokeWidth="3.2" strokeLinejoin="round">
+            <path d="M12 44 Q28 14 66 14 Q52 30 62 36 Q46 44 54 52 Q32 54 12 44 Z" fill="#00F5A0" />
+            <polyline points="18,60 40,60 58,50" fill="none" stroke="#FFE600" strokeWidth="5" />
+          </g>
+        ) : id === 'st_v_deadeye' ? (
+          <g stroke="#0B0A14" strokeWidth="3.2">
+            <circle cx="38" cy="38" r="27" fill="none" stroke="#FF1E6E" strokeWidth="6" />
+            <circle cx="38" cy="38" r="15" fill="#FFE600" fillOpacity="0.28" stroke="#FFE600" strokeWidth="4" />
+            <line x1="38" y1="6" x2="38" y2="70" stroke="#F8F7FF" strokeWidth="3" />
+            <line x1="6" y1="38" x2="70" y2="38" stroke="#F8F7FF" strokeWidth="3" />
+            <circle cx="38" cy="38" r="6" fill="#FF1E6E" />
+          </g>
+        ) : id === 'st_v_heavy_draw' ? (
+          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
+            <polygon points="68,38 42,16 46,30 10,30 10,46 46,46 42,60" fill="#FFE600" />
+            <line x1="20" y1="38" x2="54" y2="38" stroke="#FF4D3D" strokeWidth="4" />
+          </g>
+        ) : id === 'ded_agility' ? (
+          <g stroke="#0B0A14" strokeWidth="3.2" strokeLinejoin="round">
+            <path d="M18 54 L48 54 L62 42 L48 36 L44 16 L28 18 L30 38 L16 42 Z" fill="#00F0FF" />
+            <path d="M10 26 L26 22 L14 34 Z" fill="#FFE600" />
+          </g>
+        ) : id === 'ded_survival' ? (
+          <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
+            <path
+              d="M38 64 C18 50 12 37 12 25 C12 16 19 11 27 11 C33 11 36 15 38 19 C40 15 43 11 49 11 C57 11 64 16 64 25 C64 37 58 50 38 64 Z"
+              fill="#00F5A0"
+            />
+            <rect x="34" y="25" width="8" height="22" fill="#F8F7FF" stroke="none" />
+            <rect x="27" y="32" width="22" height="8" fill="#F8F7FF" stroke="none" />
+          </g>
+        ) : id === 'ded_quickhands' ? (
+          <g stroke="#0B0A14" strokeWidth="3.2" strokeLinejoin="round">
+            <rect x="18" y="10" width="40" height="8" rx="3" fill="#FFE600" />
+            <rect x="18" y="58" width="40" height="8" rx="3" fill="#FFE600" />
+            <polygon points="22,18 54,18 40,38 54,58 22,58 36,38" fill="#00F0FF" />
+          </g>
+        ) : id === 'saw_orbitals' ? (
           <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
             <path
               d="M38 6 L45 17 L59 13 L56 27 L70 34 L58 43 L64 57 L50 56 L44 70 L35 59 L21 65 L23 51 L9 46 L19 36 L12 23 L26 23 L31 9 Z"
@@ -110,7 +213,6 @@ function DraftIcon({ option }: { option: DraftOption }) {
             <polygon points="22,18 54,18 40,38 54,58 22,58 36,38" fill="#00F5A0" />
           </g>
         ) : (
-          /* Bonus Heal + Shards */
           <g stroke="#0B0A14" strokeWidth="3.5" strokeLinejoin="round">
             <path
               d="M38 62 C18 49 12 36 12 25 C12 16 19 11 27 11 C33 11 36 15 38 19 C40 15 43 11 49 11 C57 11 64 16 64 25 C64 36 58 49 38 62 Z"
@@ -187,6 +289,7 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
   }, [bridge]);
 
   const hasEvolution = draftOptions.some((o) => o.badge === 'EVOLUTION');
+  const hasCapstone = draftOptions.some((o) => o.isCapstone || o.badge === 'CAPSTONE');
   const isTouch = deviceType === 'touch';
 
   return (
@@ -195,34 +298,41 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
       data-ui-interactive="true"
       role="dialog"
       aria-modal="true"
-      aria-label={hasEvolution ? 'Evolution Choice' : 'Level Up Choice'}
+      aria-label={hasCapstone ? 'Tier V Trait Choice' : hasEvolution ? 'Evolution Choice' : 'Level Up Choice'}
     >
       <div className="hv-draft-container hv-draft-container--minimal">
         {/* ONE clean punchy comic title */}
-        <div className={`hv-draft-banner ${hasEvolution ? 'hv-draft-banner--evo' : ''}`}>
+        <div
+          className={`hv-draft-banner ${hasEvolution || hasCapstone ? 'hv-draft-banner--evo' : ''}`}
+        >
           <span className="hv-unskew" style={{ display: 'inline-block' }}>
-            {hasEvolution ? '⚡ EVOLUTION!' : 'LEVEL UP!'}
+            {hasCapstone ? '★ TIER V MASTERY!' : hasEvolution ? '⚡ EVOLUTION!' : 'LEVEL UP!'}
           </span>
         </div>
 
-        {/* 3 ultra-scannable cards: BIG ICON + BOLD TITLE + ONE SHORT LINE */}
+        {/* 3 ultra-scannable HoT cards: TOP PILL + BIG ICON + RANK DOTS + BOLD TITLE + 1 LINE */}
         <div className="hv-draft-cards hv-draft-cards--minimal">
           {draftOptions.map((option, idx) => {
+            const isCapstone = Boolean(option.isCapstone || option.badge === 'CAPSTONE');
             const isEvo = option.badge === 'EVOLUTION';
-            const isNew = option.badge === 'NEW';
+            const topPill = getCardTopPill(option);
             const canBanish =
               player.banishesRemaining > 0 &&
               option.kind !== 'heal_shards' &&
-              option.kind !== 'evolution';
+              option.kind !== 'evolution' &&
+              !isCapstone;
             const isFocused = idx === focusedIndex && !isTouch;
-            const totalDots =
-              option.kind === 'evolution'
-                ? 5
-                : option.kind === 'new_weapon' || option.kind === 'upgrade_weapon'
-                  ? 4
-                  : option.kind === 'new_passive' || option.kind === 'upgrade_passive'
-                    ? 5
-                    : 0;
+
+            let totalDots = 0;
+            if (option.kind === 'trait') {
+              totalDots = isCapstone ? 0 : (findTraitDef(option.targetId)?.maxRank ?? 4);
+            } else if (option.kind === 'evolution') {
+              totalDots = 5;
+            } else if (option.kind === 'new_weapon' || option.kind === 'upgrade_weapon') {
+              totalDots = 4;
+            } else if (option.kind === 'new_passive' || option.kind === 'upgrade_passive') {
+              totalDots = 5;
+            }
             const filledDots = option.nextLevel ?? 0;
 
             const pickOption = () =>
@@ -234,9 +344,9 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
                 role="group"
                 aria-label={`${option.title}: ${option.description}`}
                 tabIndex={0}
-                className={`hv-min-card ${isEvo ? 'hv-min-card--evo' : ''} ${
-                  isFocused ? 'hv-min-card--focus' : ''
-                }`}
+                className={`hv-min-card ${isEvo || isCapstone ? 'hv-min-card--evo' : ''} ${
+                  isCapstone ? 'hv-min-card--capstone' : ''
+                } ${isFocused ? 'hv-min-card--focus' : ''}`}
                 onMouseEnter={() => setFocusedIndex(idx)}
                 onClick={pickOption}
                 onKeyDown={(e) => {
@@ -246,14 +356,10 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
                   }
                 }}
               >
-                {/* Tiny corner badge ONLY for NEW or EVO */}
-                {(isEvo || isNew) && (
-                  <span
-                    className={`hv-min-corner-tag ${
-                      isEvo ? 'hv-min-corner-tag--evo' : 'hv-min-corner-tag--new'
-                    }`}
-                  >
-                    {isEvo ? 'EVO' : 'NEW'}
+                {/* Color-coded HoT Trait / Ability / Tier V Pill */}
+                {topPill && (
+                  <span className={`hv-min-corner-tag hv-hot-pill--${topPill.tone}`}>
+                    {topPill.label}
                   </span>
                 )}
 
@@ -276,7 +382,7 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
                 {/* 1. BIG CRISP ICON */}
                 <DraftIcon option={option} />
 
-                {/* Subtle level dots (● ● ○ ○) */}
+                {/* Subtle rank pips (● ● ○ ○) */}
                 {totalDots > 0 && (
                   <div className="hv-min-dots" aria-hidden="true">
                     {Array.from({ length: totalDots }).map((_, dIdx) => {
@@ -304,7 +410,7 @@ export const LevelUpModal: React.FC<LevelUpModalProps> = ({ snapshot, bridge }) 
                 {/* 2. BOLD TITLE */}
                 <div className="hv-min-title">{option.title}</div>
 
-                {/* 3. ONE SHORT PLAIN DESCRIPTION */}
+                {/* 3. ONE SHORT PLAIN STAT LINE */}
                 <div className="hv-min-desc">{option.description}</div>
               </div>
             );

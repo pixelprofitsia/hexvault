@@ -1,4 +1,5 @@
 import type { BuildTag, CampStationKind, EnemyRole, GearSlot } from '@data/schemas';
+import { getTraitCategoryRanks } from '@data/traits';
 import type { LoopMetrics } from '@engine/GameLoop';
 import type { InputDeviceType } from '@input/types';
 import { createDefaultSave, type SaveState, type VisualSettings } from '@sim/meta/SaveSchema';
@@ -50,6 +51,13 @@ export interface UiPlayerSnapshot {
   kills: number;
   elitesKilled: number;
   autoAimLocked: boolean;
+  autoAttackEnabled: boolean;
+  multistrikeChance: number;
+  forcePierceBonus: number;
+  traitRanks: Record<string, number>;
+  weaponProficiencyRanks: number;
+  stanceRanks: number;
+  dedicationRanks: number;
   rerollsRemaining: number;
   banishesRemaining: number;
   classId: string;
@@ -102,6 +110,8 @@ export type UiIntent =
   | { type: 'return_hub' }
   | { type: 'redeploy' }
   | { type: 'update_settings'; patch: Partial<VisualSettings> }
+  | { type: 'toggle_auto_aim' }
+  | { type: 'toggle_auto_attack' }
   | { type: 'debug_spawn_enemies'; count: number; role?: EnemyRole }
   | { type: 'debug_trigger_levelup' }
   | { type: 'debug_open_portal' }
@@ -173,7 +183,14 @@ function createInitialSnapshot(initialSave: SaveState = createDefaultSave()): Ui
       greedMultiplier: 1,
       kills: 0,
       elitesKilled: 0,
-      autoAimLocked: false,
+      autoAimLocked: initialSave.settings.autoAim,
+      autoAttackEnabled: initialSave.settings.autoAttack,
+      multistrikeChance: 0,
+      forcePierceBonus: 0,
+      traitRanks: {},
+      weaponProficiencyRanks: 0,
+      stanceRanks: 0,
+      dedicationRanks: 0,
       rerollsRemaining: 2,
       banishesRemaining: 1,
       classId: initialSave.selectedClassId,
@@ -243,6 +260,8 @@ export class UiBridge {
   private lastBossActive = false;
   private lastExtractionOpen = false;
   private lastCampStation: CampStationKind | null = null;
+  private lastAutoAimLocked = true;
+  private lastAutoAttackEnabled = true;
   private lastDebugOpen = false;
   private lastDeviceType: InputDeviceType = 'kbm';
 
@@ -302,6 +321,8 @@ export class UiBridge {
       world.boss.active !== this.lastBossActive ||
       world.extractionOpen !== this.lastExtractionOpen ||
       world.activeCampStation !== this.lastCampStation ||
+      world.player.autoAimLocked !== this.lastAutoAimLocked ||
+      world.player.autoAttackEnabled !== this.lastAutoAttackEnabled ||
       debugOpen !== this.lastDebugOpen ||
       deviceType !== this.lastDeviceType;
 
@@ -322,6 +343,8 @@ export class UiBridge {
     this.lastBossActive = world.boss.active;
     this.lastExtractionOpen = world.extractionOpen;
     this.lastCampStation = world.activeCampStation;
+    this.lastAutoAimLocked = world.player.autoAimLocked;
+    this.lastAutoAttackEnabled = world.player.autoAttackEnabled;
     this.lastDebugOpen = debugOpen;
     this.lastDeviceType = deviceType;
 
@@ -343,6 +366,7 @@ export class UiBridge {
           : 1;
 
     const loopMetrics = extras.loopMetrics;
+    const catRanks = getTraitCategoryRanks(p.traits);
 
     this.snapshot = {
       phase: world.phase,
@@ -384,6 +408,13 @@ export class UiBridge {
         kills: p.kills,
         elitesKilled: p.elitesKilled,
         autoAimLocked: p.autoAimLocked,
+        autoAttackEnabled: p.autoAttackEnabled,
+        multistrikeChance: p.multistrikeChance,
+        forcePierceBonus: p.forcePierceBonus,
+        traitRanks: { ...p.traits },
+        weaponProficiencyRanks: catRanks.weapon_proficiency,
+        stanceRanks: catRanks.proficient_stance,
+        dedicationRanks: catRanks.dedication,
         rerollsRemaining: p.rerollsRemaining,
         banishesRemaining: p.banishesRemaining,
         classId: p.classId,

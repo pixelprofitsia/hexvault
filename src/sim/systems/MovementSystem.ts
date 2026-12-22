@@ -65,16 +65,33 @@ export function updateMovementAndWorldTimers(
     }
   }
 
-  // Toggle Auto-Aim Lock (Tab)
+  // Gentle HoT Dedication HP Regeneration
+  if (player.regenPerSec > 0 && player.hp > 0 && player.hp < player.maxHp) {
+    player.hp = Math.min(player.maxHp, player.hp + player.regenPerSec * dt);
+  }
+
+  // Toggle Auto-Aim (Tab) & Auto-Attack (T)
   if (input.autoAimLockToggle) {
     player.autoAimLocked = !player.autoAimLocked;
     ctx.events.emit({
       type: 'callout',
       x: player.x,
       y: player.y - 34,
-      text: player.autoAimLocked ? 'AUTO-AIM LOCK' : 'HYBRID AIM',
-      color: '#00F0FF',
-      scale: 0.9,
+      text: player.autoAimLocked ? 'AUTO-AIM ON' : 'MANUAL AIM',
+      color: player.autoAimLocked ? '#00F0FF' : '#FFE600',
+      scale: 0.95,
+    });
+  }
+
+  if (input.autoAttackToggle) {
+    player.autoAttackEnabled = !player.autoAttackEnabled;
+    ctx.events.emit({
+      type: 'callout',
+      x: player.x,
+      y: player.y - 46,
+      text: player.autoAttackEnabled ? 'AUTO-ATTACK ON' : 'MANUAL FIRE',
+      color: player.autoAttackEnabled ? '#00F5A0' : '#FFE600',
+      scale: 0.95,
     });
   }
 
@@ -296,6 +313,7 @@ function updateEnemySharedTimers(ctx: CombatContext, dt: number): void {
 
     if (e.buffedTimer > 0) e.buffedTimer = Math.max(0, e.buffedTimer - dt);
     if (e.markedTimer > 0) e.markedTimer = Math.max(0, e.markedTimer - dt);
+    if (e.fragileTimer > 0) e.fragileTimer = Math.max(0, e.fragileTimer - dt);
     if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
 
     // Bleed DoT tick (skip fusing splitters and invulnerable boss phase transitions)

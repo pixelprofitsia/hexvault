@@ -182,6 +182,7 @@ function createEnemy(): EnemyState {
     shieldArcAngle: 0,
     buffedTimer: 0,
     markedTimer: 0,
+    fragileTimer: 0,
     bleedTimer: 0,
     bleedDps: 0,
     slowTimer: 0,
@@ -224,6 +225,7 @@ function resetEnemy(e: EnemyState): void {
   e.shieldArcAngle = 0;
   e.buffedTimer = 0;
   e.markedTimer = 0;
+  e.fragileTimer = 0;
   e.bleedTimer = 0;
   e.bleedDps = 0;
   e.slowTimer = 0;

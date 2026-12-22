@@ -45,6 +45,7 @@ class CellSpec:
     bake_flash: bool = False
     interior_white_knockout: bool = False
     interior_bg_min_area: int = 0
+    soft_glow_halo: bool = False
     preview_name: Optional[str] = None
     preview_max_dim: int = 280
 
@@ -184,6 +185,28 @@ SHEET_SPECS: Tuple[SheetSpec, ...] = (
             CellSpec("vfx_orbitals", 0, 1, 210, 0.5, 0.5, interior_bg_min_area=40),
             CellSpec("vfx_ram_cone", 1, 1, 210, 0.42, 0.5),
             CellSpec("vfx_danger_orb", 2, 1, 210, 0.5, 0.5, interior_bg_min_area=40),
+        ),
+    ),
+    SheetSpec(
+        filename="sheet_07_white_archer.jpg",
+        cols=2,
+        rows=2,
+        mode="standard",
+        cells=(
+            CellSpec("hero_archer_idle", 0, 0, 148, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24, soft_glow_halo=True, preview_name="preview_archer.png", preview_max_dim=300),
+            CellSpec("hero_archer_dash", 1, 0, 148, 0.5, 0.56, bake_flash=True, interior_bg_min_area=24, soft_glow_halo=True),
+            CellSpec("weapon_warbow", 0, 1, 136, 0.5, 0.5, interior_bg_min_area=24, preview_name="preview_warbow.png", preview_max_dim=260),
+            CellSpec("vfx_silver_arrow", 1, 1, 110, 0.65, 0.5, soft_glow_halo=True),
+        ),
+    ),
+    SheetSpec(
+        filename="sheet_07b_white_archer_left.jpg",
+        cols=2,
+        rows=2,
+        mode="standard",
+        cells=(
+            CellSpec("hero_archer_idle_left", 0, 0, 148, 0.5, 0.58, bake_flash=True, interior_bg_min_area=24, soft_glow_halo=True),
+            CellSpec("hero_archer_dash_left", 1, 0, 148, 0.5, 0.56, bake_flash=True, interior_bg_min_area=24, soft_glow_halo=True),
         ),
     ),
 )
@@ -397,6 +420,7 @@ def extract_cell_rgba(
     mode: str,
     interior_white_knockout: bool,
     interior_bg_min_area: int = 0,
+    soft_glow_halo: bool = False,
 ) -> Image.Image:
     h, w, _ = cell_rgb.shape
     cell_bg = sample_corners_median(cell_rgb, patch=8)
@@ -465,6 +489,18 @@ def extract_cell_rgba(
         if np.any(aa_mask):
             alpha[aa_mask] = np.clip((dist[aa_mask] - t_hard) / (t_soft - t_hard), 0.0, 1.0)
             decontaminate_pixels(rgb, alpha, aa_mask, cell_bg)
+
+        # Soft outer glow decontamination on slate/colored matte (e.g. glowing emerald arrow fletching/tips)
+        if soft_glow_halo and float(cell_bg.min()) <= 235.0:
+            luma = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
+            # Only feather luminous green/gold glow fading into matte bg — dark ink & white armor stay 100% opaque
+            green_lift = rgb[:, :, 1] - np.maximum(rgb[:, :, 0], rgb[:, :, 2]) * 0.72
+            glow_passable = (~bg_mask) & (dist <= 78.0) & (luma >= 45.0) & (green_lift > 12.0)
+            glow_halo = seed_bfs_from_mask(bg_mask, glow_passable) & (~bg_mask)
+            if np.any(glow_halo):
+                a_glow = np.clip((dist[glow_halo] - 22.0) / (78.0 - 22.0), 0.0, 1.0)
+                alpha[glow_halo] = np.minimum(alpha[glow_halo], a_glow * (0.45 + 0.55 * a_glow))
+                decontaminate_pixels(rgb, alpha, glow_halo, cell_bg)
 
         # Soft outer glow decontamination on white sheets (e.g. vampire fire orb, lightning tips)
         if float(cell_bg.min()) > 235.0:
@@ -688,10 +724,10 @@ def write_qa_contact_sheet(
     pad = 10
     sample_flash_keys = [
         "hero_knight_idle_flash",
-        "hero_knight_idle_left_flash",
+        "hero_archer_idle_flash",
+        "hero_archer_idle_left_flash",
         "mount_mounted_1_left_flash",
         "enemy_sentinel_flash",
-        "enemy_sentinel_left_flash",
         "boss_frank_rage_left_flash",
     ]
     tiles: List[Tuple[str, Image.Image]] = [(s.key, base_images[s.key]) for s in cell_specs]
@@ -781,6 +817,7 @@ def main() -> None:
                 mode=sheet.mode,
                 interior_white_knockout=cell.interior_white_knockout,
                 interior_bg_min_area=cell.interior_bg_min_area,
+                soft_glow_halo=cell.soft_glow_halo,
             )
 
             # Save high-res standalone Hub Paper-Doll preview PNG if requested

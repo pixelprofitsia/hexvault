@@ -57,6 +57,9 @@ export class InputManager {
   private attached = false;
   private modalOpen = false;
   private modalGraceUntilMs = 0;
+  private autoAttackEnabled = true;
+  private autoAimEnabled = true;
+  private mouseLeftHeld = false;
 
   private readonly heldKeys = new Set<string>();
   private mouseClientX = 0;
@@ -78,6 +81,7 @@ export class InputManager {
   private pauseQueued = false;
   private debugToggleQueued = false;
   private autoAimToggleQueued = false;
+  private autoAttackToggleQueued = false;
 
   constructor(options: InputManagerOptions = {}) {
     this.gamepad = options.gamepadAdapter ?? new GamepadAdapter();
@@ -111,6 +115,18 @@ export class InputManager {
     }
   }
 
+  public setAutoAttackEnabled(enabled: boolean): void {
+    this.autoAttackEnabled = enabled;
+  }
+
+  public setAutoAimEnabled(enabled: boolean): void {
+    this.autoAimEnabled = enabled;
+  }
+
+  public isAutoAimEnabled(): boolean {
+    return this.autoAimEnabled;
+  }
+
   public getTouchAimPreview(): Readonly<TouchAimPreview> {
     return this.touch.getAimPreview();
   }
@@ -140,6 +156,7 @@ export class InputManager {
         this.touch.resetAll();
       }
       this.modalOpen = true;
+      this.mouseLeftHeld = false;
       this.clearCombatEdges();
     } else if (this.modalOpen) {
       this.notifyModalClosed(nowMs);
@@ -152,6 +169,7 @@ export class InputManager {
    */
   public notifyModalClosed(nowMs?: number): void {
     this.modalOpen = false;
+    this.mouseLeftHeld = false;
     this.modalGraceUntilMs = (nowMs ?? nowTimestamp()) + this.modalGraceMs;
     this.clearCombatEdges();
   }
@@ -182,6 +200,8 @@ export class InputManager {
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('pointermove', this.handlePointerMove, { passive: true });
     window.addEventListener('pointerdown', this.handleWindowPointerDown, { passive: true });
+    window.addEventListener('pointerup', this.handleWindowPointerUp, { passive: true });
+    window.addEventListener('pointercancel', this.handleWindowPointerUp, { passive: true });
     window.addEventListener('blur', this.handleBlur);
 
     this.touch.attach(window);
@@ -199,6 +219,8 @@ export class InputManager {
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerdown', this.handleWindowPointerDown);
+    window.removeEventListener('pointerup', this.handleWindowPointerUp);
+    window.removeEventListener('pointercancel', this.handleWindowPointerUp);
     window.removeEventListener('blur', this.handleBlur);
 
     this.touch.detach();
@@ -208,6 +230,7 @@ export class InputManager {
     }
 
     this.heldKeys.clear();
+    this.mouseLeftHeld = false;
     this.touch.resetAll();
     this.clearCombatEdges();
   }
@@ -263,7 +286,7 @@ export class InputManager {
       moveY = wMove.y;
     }
 
-    // 2. Aiming: Touch drag-aim spell release (iso-mapped) -> Right stick (iso-mapped) -> Cursor world aim -> Auto-aim
+    // 2. Aiming: Touch drag-aim spell release -> Touch manual aim pad -> Right stick -> Cursor world aim -> Auto-aim
     let aimWorldX = playerWorldX + this.lastAimDirX * 160;
     let aimWorldY = playerWorldY + this.lastAimDirY * 160;
     let aimDirX = this.lastAimDirX;
@@ -274,6 +297,22 @@ export class InputManager {
       const wAim = screenDirToWorldDir(
         touchState.spellAimDirX,
         touchState.spellAimDirY,
+        this.tmpAimWorld,
+      );
+      const aLen = Math.hypot(wAim.x, wAim.y);
+      if (aLen > 0.001) {
+        aimDirX = wAim.x / aLen;
+        aimDirY = wAim.y / aLen;
+      }
+      aimWorldX = playerWorldX + aimDirX * 240;
+      aimWorldY = playerWorldY + aimDirY * 240;
+      hasManualAim = true;
+      this.lastAimDirX = aimDirX;
+      this.lastAimDirY = aimDirY;
+    } else if (!this.autoAimEnabled && touchState.hasManualAimPad) {
+      const wAim = screenDirToWorldDir(
+        touchState.manualAimPadDirX,
+        touchState.manualAimPadDirY,
         this.tmpAimWorld,
       );
       const aLen = Math.hypot(wAim.x, wAim.y);
@@ -343,6 +382,9 @@ export class InputManager {
       }
     }
 
+    const rtHeld = pad.connected && this.isGamepadRightTriggerHeld();
+    const padWeaponActive = !this.autoAttackEnabled && rtHeld ? false : pad.weaponActivePressed;
+
     const frame = createEmptyInputFrame(this.getDeviceType());
     frame.moveX = moveX;
     frame.moveY = moveY;
@@ -355,9 +397,14 @@ export class InputManager {
     frame.dashDirX = dashDirX;
     frame.dashDirY = dashDirY;
     frame.autoAimLockToggle = this.autoAimToggleQueued || pad.autoAimLockToggle;
+    frame.autoAttackToggle = this.autoAttackToggleQueued;
+    frame.primaryFireHeld =
+      (!this.modalOpen && this.mouseLeftHeld) ||
+      touchState.primaryFireHeld ||
+      (!this.autoAttackEnabled && rtHeld);
     frame.dashPressed = this.dashQueued || pad.dashPressed || touchState.dashPressed;
     frame.weaponActivePressed =
-      this.weaponQueued || pad.weaponActivePressed || touchState.weaponActivePressed;
+      this.weaponQueued || padWeaponActive || touchState.weaponActivePressed;
     frame.offhandActivePressed =
       this.offhandQueued || pad.offhandActivePressed || touchState.offhandActivePressed;
     frame.mountActivePressed =
@@ -373,8 +420,25 @@ export class InputManager {
     this.pauseQueued = false;
     this.debugToggleQueued = false;
     this.autoAimToggleQueued = false;
+    this.autoAttackToggleQueued = false;
 
     return frame;
+  }
+
+  private isGamepadRightTriggerHeld(): boolean {
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
+      return false;
+    }
+    const pads = navigator.getGamepads();
+    if (!pads) return false;
+    for (let i = 0; i < pads.length; i++) {
+      const p = pads[i];
+      if (p && p.connected) {
+        const rt = p.buttons[7];
+        return Boolean(rt && (rt.pressed || rt.value > 0.35));
+      }
+    }
+    return false;
   }
 
   /** Alias for `sample()` for callers expecting `poll()`. */
@@ -449,10 +513,20 @@ export class InputManager {
     if (this.isInModalGrace()) return;
 
     if (e.button === 0) {
-      this.weaponQueued = true;
+      this.mouseLeftHeld = true;
+      // When Auto-Attack is OFF, LMB cleanly fires the primary bow/sword instead of casting Weapon Active (Q)
+      if (this.autoAttackEnabled) {
+        this.weaponQueued = true;
+      }
     } else if (e.button === 2) {
       e.preventDefault();
       this.offhandQueued = true;
+    }
+  };
+
+  private readonly handleWindowPointerUp = (e: PointerEvent): void => {
+    if (e.button === 0 || e.buttons === 0) {
+      this.mouseLeftHeld = false;
     }
   };
 
@@ -541,6 +615,9 @@ export class InputManager {
       case 'KeyF':
         if (!this.modalOpen) this.mountQueued = true;
         break;
+      case 'KeyT':
+        if (!this.modalOpen) this.autoAttackToggleQueued = true;
+        break;
       case 'Escape':
       case 'KeyP':
         this.pauseQueued = true;
@@ -554,6 +631,7 @@ export class InputManager {
 
   private readonly handleBlur = (): void => {
     this.heldKeys.clear();
+    this.mouseLeftHeld = false;
     this.touch.resetAll();
   };
 }

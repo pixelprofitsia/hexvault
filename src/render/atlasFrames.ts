@@ -4,8 +4,8 @@
  */
 
 export const ATLAS_URL = './assets/hexvault_atlas.png';
-export const ATLAS_WIDTH = 2020;
-export const ATLAS_HEIGHT = 1368;
+export const ATLAS_WIDTH = 1792;
+export const ATLAS_HEIGHT = 1656;
 
 export interface AtlasFrameRect {
   readonly x: number;
@@ -66,55 +66,67 @@ export type MedievalSpriteKey =
   | 'vfx_lightning_burst'
   | 'vfx_orbitals'
   | 'vfx_ram_cone'
-  | 'vfx_danger_orb';
+  | 'vfx_danger_orb'
+  | 'hero_archer_idle'
+  | 'hero_archer_dash'
+  | 'weapon_warbow'
+  | 'vfx_silver_arrow'
+  | 'hero_archer_idle_left'
+  | 'hero_archer_dash_left';
 
 export const ATLAS_FRAMES: Readonly<Record<MedievalSpriteKey, MedievalAtlasFrameDef>> = {
-  hero_knight_idle: { x: 1452, y: 936, w: 117, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 1571, y: 936, w: 117, h: 148 } },
-  hero_knight_dash: { x: 394, y: 1090, w: 148, h: 139, anchorX: 0.5, anchorY: 0.56, flash: { x: 544, y: 1090, w: 148, h: 139 } },
-  weapon_greatsword: { x: 1882, y: 1236, w: 136, h: 42, anchorX: 0.22, anchorY: 0.5 },
-  offhand_shield: { x: 906, y: 1090, w: 94, h: 136, anchorX: 0.5, anchorY: 0.5 },
-  hero_knight_idle_left: { x: 1690, y: 936, w: 117, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 1809, y: 936, w: 117, h: 148 } },
-  hero_knight_dash_left: { x: 1002, y: 1090, w: 148, h: 135, anchorX: 0.5, anchorY: 0.56, flash: { x: 1152, y: 1090, w: 148, h: 135 } },
-  mount_horse_1: { x: 1514, y: 1090, w: 186, h: 127, anchorX: 0.5, anchorY: 0.58, flash: { x: 1702, y: 1090, w: 186, h: 127 } },
-  mount_horse_2: { x: 378, y: 1236, w: 186, h: 117, anchorX: 0.5, anchorY: 0.58, flash: { x: 566, y: 1236, w: 186, h: 117 } },
-  mount_mounted_1: { x: 236, y: 565, w: 194, h: 194, anchorX: 0.5, anchorY: 0.58, flash: { x: 432, y: 565, w: 194, h: 194 } },
-  mount_mounted_2: { x: 286, y: 936, w: 194, h: 150, anchorX: 0.5, anchorY: 0.58, flash: { x: 482, y: 936, w: 194, h: 150 } },
-  mount_horse_1_left: { x: 2, y: 1236, w: 186, h: 127, anchorX: 0.5, anchorY: 0.58, flash: { x: 190, y: 1236, w: 186, h: 127 } },
-  mount_horse_2_left: { x: 1354, y: 1236, w: 186, h: 116, anchorX: 0.5, anchorY: 0.58, flash: { x: 1542, y: 1236, w: 186, h: 116 } },
-  mount_mounted_1_left: { x: 628, y: 565, w: 194, h: 193, anchorX: 0.5, anchorY: 0.58, flash: { x: 824, y: 565, w: 194, h: 193 } },
-  mount_mounted_2_left: { x: 2, y: 1090, w: 194, h: 144, anchorX: 0.5, anchorY: 0.58, flash: { x: 198, y: 1090, w: 194, h: 144 } },
-  enemy_zombie: { x: 916, y: 936, w: 132, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 1050, y: 936, w: 132, h: 148 } },
-  enemy_ghoul: { x: 754, y: 1236, w: 148, h: 117, anchorX: 0.5, anchorY: 0.58, flash: { x: 904, y: 1236, w: 148, h: 117 } },
-  enemy_charger: { x: 426, y: 779, w: 156, h: 153, anchorX: 0.5, anchorY: 0.58, flash: { x: 584, y: 779, w: 156, h: 153 } },
-  enemy_vampire: { x: 1662, y: 779, w: 140, h: 152, anchorX: 0.5, anchorY: 0.56, flash: { x: 1804, y: 779, w: 140, h: 152 } },
-  enemy_sentinel_left: { x: 1704, y: 565, w: 128, h: 156, anchorX: 0.5, anchorY: 0.58, flash: { x: 1834, y: 565, w: 128, h: 156 } },
-  enemy_plague: { x: 1058, y: 779, w: 149, h: 152, anchorX: 0.5, anchorY: 0.58, flash: { x: 1209, y: 779, w: 149, h: 152 } },
-  enemy_zombie_left: { x: 1184, y: 936, w: 132, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 1318, y: 936, w: 132, h: 148 } },
-  enemy_ghoul_left: { x: 1054, y: 1236, w: 148, h: 117, anchorX: 0.5, anchorY: 0.58, flash: { x: 1204, y: 1236, w: 148, h: 117 } },
-  enemy_charger_left: { x: 742, y: 779, w: 156, h: 153, anchorX: 0.5, anchorY: 0.58, flash: { x: 900, y: 779, w: 156, h: 153 } },
-  enemy_vampire_left: { x: 2, y: 936, w: 140, h: 152, anchorX: 0.5, anchorY: 0.56, flash: { x: 144, y: 936, w: 140, h: 152 } },
-  enemy_sentinel: { x: 1444, y: 565, w: 128, h: 156, anchorX: 0.5, anchorY: 0.58, flash: { x: 1574, y: 565, w: 128, h: 156 } },
-  enemy_plague_left: { x: 1360, y: 779, w: 149, h: 152, anchorX: 0.5, anchorY: 0.58, flash: { x: 1511, y: 779, w: 149, h: 152 } },
+  hero_knight_idle: { x: 972, y: 1098, w: 117, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 1091, y: 1098, w: 117, h: 148 } },
+  hero_knight_dash: { x: 618, y: 1250, w: 148, h: 139, anchorX: 0.5, anchorY: 0.56, flash: { x: 768, y: 1250, w: 148, h: 139 } },
+  weapon_greatsword: { x: 1130, y: 1537, w: 136, h: 42, anchorX: 0.22, anchorY: 0.5 },
+  offhand_shield: { x: 1130, y: 1250, w: 94, h: 136, anchorX: 0.5, anchorY: 0.5 },
+  hero_knight_idle_left: { x: 1210, y: 1098, w: 117, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 1329, y: 1098, w: 117, h: 148 } },
+  hero_knight_dash_left: { x: 1563, y: 1250, w: 148, h: 135, anchorX: 0.5, anchorY: 0.56, flash: { x: 2, y: 1400, w: 148, h: 135 } },
+  mount_horse_1: { x: 664, y: 1400, w: 186, h: 127, anchorX: 0.5, anchorY: 0.58, flash: { x: 852, y: 1400, w: 186, h: 127 } },
+  mount_horse_2: { x: 1416, y: 1400, w: 186, h: 117, anchorX: 0.5, anchorY: 0.58, flash: { x: 1604, y: 1400, w: 186, h: 117 } },
+  mount_mounted_1: { x: 938, y: 565, w: 194, h: 194, anchorX: 0.5, anchorY: 0.58, flash: { x: 1134, y: 565, w: 194, h: 194 } },
+  mount_mounted_2: { x: 1490, y: 943, w: 194, h: 150, anchorX: 0.5, anchorY: 0.58, flash: { x: 2, y: 1098, w: 194, h: 150 } },
+  mount_horse_1_left: { x: 1040, y: 1400, w: 186, h: 127, anchorX: 0.5, anchorY: 0.58, flash: { x: 1228, y: 1400, w: 186, h: 127 } },
+  mount_horse_2_left: { x: 602, y: 1537, w: 186, h: 116, anchorX: 0.5, anchorY: 0.58, flash: { x: 790, y: 1537, w: 186, h: 116 } },
+  mount_mounted_1_left: { x: 1330, y: 565, w: 194, h: 193, anchorX: 0.5, anchorY: 0.58, flash: { x: 1526, y: 565, w: 194, h: 193 } },
+  mount_mounted_2_left: { x: 226, y: 1250, w: 194, h: 144, anchorX: 0.5, anchorY: 0.58, flash: { x: 422, y: 1250, w: 194, h: 144 } },
+  enemy_zombie: { x: 436, y: 1098, w: 132, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 570, y: 1098, w: 132, h: 148 } },
+  enemy_ghoul: { x: 2, y: 1537, w: 148, h: 117, anchorX: 0.5, anchorY: 0.58, flash: { x: 152, y: 1537, w: 148, h: 117 } },
+  enemy_charger: { x: 1370, y: 781, w: 156, h: 153, anchorX: 0.5, anchorY: 0.58, flash: { x: 1528, y: 781, w: 156, h: 153 } },
+  enemy_vampire: { x: 922, y: 943, w: 140, h: 152, anchorX: 0.5, anchorY: 0.56, flash: { x: 1064, y: 943, w: 140, h: 152 } },
+  enemy_sentinel_left: { x: 686, y: 781, w: 128, h: 156, anchorX: 0.5, anchorY: 0.58, flash: { x: 816, y: 781, w: 128, h: 156 } },
+  enemy_plague: { x: 318, y: 943, w: 149, h: 152, anchorX: 0.5, anchorY: 0.58, flash: { x: 469, y: 943, w: 149, h: 152 } },
+  enemy_zombie_left: { x: 704, y: 1098, w: 132, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 838, y: 1098, w: 132, h: 148 } },
+  enemy_ghoul_left: { x: 302, y: 1537, w: 148, h: 117, anchorX: 0.5, anchorY: 0.58, flash: { x: 452, y: 1537, w: 148, h: 117 } },
+  enemy_charger_left: { x: 2, y: 943, w: 156, h: 153, anchorX: 0.5, anchorY: 0.58, flash: { x: 160, y: 943, w: 156, h: 153 } },
+  enemy_vampire_left: { x: 1206, y: 943, w: 140, h: 152, anchorX: 0.5, anchorY: 0.56, flash: { x: 1348, y: 943, w: 140, h: 152 } },
+  enemy_sentinel: { x: 426, y: 781, w: 128, h: 156, anchorX: 0.5, anchorY: 0.58, flash: { x: 556, y: 781, w: 128, h: 156 } },
+  enemy_plague_left: { x: 620, y: 943, w: 149, h: 152, anchorX: 0.5, anchorY: 0.58, flash: { x: 771, y: 943, w: 149, h: 152 } },
   boss_frank_idle: { x: 732, y: 2, w: 219, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 953, y: 2, w: 219, h: 232 } },
-  boss_frank_windup: { x: 1614, y: 2, w: 193, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 1809, y: 2, w: 193, h: 232 } },
-  boss_frank_slam: { x: 1262, y: 331, w: 232, h: 214, anchorX: 0.5, anchorY: 0.58, flash: { x: 1496, y: 331, w: 232, h: 214 } },
-  boss_frank_rage: { x: 794, y: 331, w: 232, h: 215, anchorX: 0.5, anchorY: 0.58, flash: { x: 1028, y: 331, w: 232, h: 215 } },
+  boss_frank_windup: { x: 2, y: 331, w: 193, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 197, y: 331, w: 193, h: 232 } },
+  boss_frank_slam: { x: 2, y: 565, w: 232, h: 214, anchorX: 0.5, anchorY: 0.58, flash: { x: 236, y: 565, w: 232, h: 214 } },
+  boss_frank_rage: { x: 1184, y: 331, w: 232, h: 215, anchorX: 0.5, anchorY: 0.58, flash: { x: 1418, y: 331, w: 232, h: 215 } },
   boss_frank_idle_left: { x: 1174, y: 2, w: 218, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 1394, y: 2, w: 218, h: 232 } },
-  boss_frank_windup_left: { x: 2, y: 331, w: 188, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 192, y: 331, w: 188, h: 232 } },
-  boss_frank_slam_left: { x: 1730, y: 331, w: 232, h: 212, anchorX: 0.5, anchorY: 0.58, flash: { x: 2, y: 565, w: 232, h: 212 } },
+  boss_frank_windup_left: { x: 392, y: 331, w: 188, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 582, y: 331, w: 188, h: 232 } },
+  boss_frank_slam_left: { x: 470, y: 565, w: 232, h: 212, anchorX: 0.5, anchorY: 0.58, flash: { x: 704, y: 565, w: 232, h: 212 } },
   boss_frank_rage_left: { x: 286, y: 2, w: 221, h: 232, anchorX: 0.5, anchorY: 0.58, flash: { x: 509, y: 2, w: 221, h: 232 } },
-  prop_tree: { x: 382, y: 331, w: 209, h: 220, anchorX: 0.5, anchorY: 0.78 },
-  prop_cottage: { x: 593, y: 331, w: 199, h: 220, anchorX: 0.5, anchorY: 0.76 },
+  prop_tree: { x: 772, y: 331, w: 209, h: 220, anchorX: 0.5, anchorY: 0.78 },
+  prop_cottage: { x: 983, y: 331, w: 199, h: 220, anchorX: 0.5, anchorY: 0.76 },
   prop_castle: { x: 2, y: 2, w: 282, h: 327, anchorX: 0.5, anchorY: 0.74 },
-  prop_barricade: { x: 1730, y: 1236, w: 150, h: 109, anchorX: 0.5, anchorY: 0.62 },
-  prop_well: { x: 678, y: 936, w: 137, h: 150, anchorX: 0.5, anchorY: 0.72 },
-  prop_barrel: { x: 817, y: 936, w: 97, h: 150, anchorX: 0.5, anchorY: 0.72 },
-  vfx_cleave: { x: 2, y: 779, w: 210, h: 155, anchorX: 0.45, anchorY: 0.5 },
-  vfx_shockwave: { x: 214, y: 779, w: 210, h: 154, anchorX: 0.5, anchorY: 0.5 },
-  vfx_lightning_burst: { x: 694, y: 1090, w: 210, h: 138, anchorX: 0.5, anchorY: 0.5 },
-  vfx_orbitals: { x: 1020, y: 565, w: 210, h: 160, anchorX: 0.5, anchorY: 0.5 },
-  vfx_ram_cone: { x: 1302, y: 1090, w: 210, h: 133, anchorX: 0.42, anchorY: 0.5 },
-  vfx_danger_orb: { x: 1232, y: 565, w: 210, h: 157, anchorX: 0.5, anchorY: 0.5 },
+  prop_barricade: { x: 978, y: 1537, w: 150, h: 109, anchorX: 0.5, anchorY: 0.62 },
+  prop_well: { x: 198, y: 1098, w: 137, h: 150, anchorX: 0.5, anchorY: 0.72 },
+  prop_barrel: { x: 337, y: 1098, w: 97, h: 150, anchorX: 0.5, anchorY: 0.72 },
+  vfx_cleave: { x: 946, y: 781, w: 210, h: 155, anchorX: 0.45, anchorY: 0.5 },
+  vfx_shockwave: { x: 1158, y: 781, w: 210, h: 154, anchorX: 0.5, anchorY: 0.5 },
+  vfx_lightning_burst: { x: 918, y: 1250, w: 210, h: 138, anchorX: 0.5, anchorY: 0.5 },
+  vfx_orbitals: { x: 2, y: 781, w: 210, h: 160, anchorX: 0.5, anchorY: 0.5 },
+  vfx_ram_cone: { x: 152, y: 1400, w: 210, h: 133, anchorX: 0.42, anchorY: 0.5 },
+  vfx_danger_orb: { x: 214, y: 781, w: 210, h: 157, anchorX: 0.5, anchorY: 0.5 },
+  hero_archer_idle: { x: 1448, y: 1098, w: 115, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 1565, y: 1098, w: 115, h: 148 } },
+  hero_archer_dash: { x: 1263, y: 1250, w: 148, h: 135, anchorX: 0.5, anchorY: 0.56, flash: { x: 1413, y: 1250, w: 148, h: 135 } },
+  weapon_warbow: { x: 1226, y: 1250, w: 35, h: 136, anchorX: 0.5, anchorY: 0.5 },
+  vfx_silver_arrow: { x: 1268, y: 1537, w: 110, h: 17, anchorX: 0.65, anchorY: 0.5 },
+  hero_archer_idle_left: { x: 2, y: 1250, w: 110, h: 148, anchorX: 0.5, anchorY: 0.58, flash: { x: 114, y: 1250, w: 110, h: 148 } },
+  hero_archer_dash_left: { x: 364, y: 1400, w: 148, h: 128, anchorX: 0.5, anchorY: 0.56, flash: { x: 514, y: 1400, w: 148, h: 128 } },
 };
 
 /** Canonical right-facing base sprite key -> authentic left-facing sprite key (zero mirror hacks). */
@@ -135,4 +147,6 @@ export const LEFT_SPRITE_MAP: Readonly<Partial<Record<MedievalSpriteKey, Medieva
   boss_frank_windup: 'boss_frank_windup_left',
   boss_frank_slam: 'boss_frank_slam_left',
   boss_frank_rage: 'boss_frank_rage_left',
+  hero_archer_idle: 'hero_archer_idle_left',
+  hero_archer_dash: 'hero_archer_dash_left',
 };

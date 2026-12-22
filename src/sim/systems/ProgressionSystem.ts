@@ -1,5 +1,6 @@
 import { getClassDef } from '@data/classes';
 import { getGearDef } from '@data/gear';
+import { findTraitDef, getTraitCategoryRanks, TRAITS } from '@data/traits';
 import {
   AUTO_WEAPONS,
   PASSIVES,
@@ -7,7 +8,7 @@ import {
   getAutoWeaponDef,
   getPassiveDef,
 } from '@data/weapons';
-import type { AutoWeaponDef, BuildTag } from '@data/schemas';
+import type { AutoWeaponDef, BuildTag, TraitCategory, TraitDef } from '@data/schemas';
 import type { EventBus } from '@engine/EventBus';
 import type { SeededRng } from '@engine/Rng';
 import { computeHubGearStats, getGearCdReduction } from '@sim/meta/HubActions';
@@ -63,6 +64,52 @@ export function recalculatePlayerStats(player: PlayerState, save: Readonly<SaveS
     if (s.maxHpFlat) passiveMaxHp += s.maxHpFlat * rank;
   }
 
+  // Aggregate in-run HoT Trait Tree ranks
+  let traitMainDamage = 0;
+  let traitPierce = 0;
+  let traitCritChance = 0;
+  let traitCritDmg = 0;
+  let traitMultistrike = 0;
+  let traitHaste = 0;
+  let traitMoveSpeed = 0;
+  let traitPickupRadius = 0;
+  let traitMaxHp = 0;
+  let traitRegen = 0;
+  let traitActiveCdr = 0;
+  let traitArrows = 0;
+  let traitSpreadDeg = 0;
+
+  if (player.traits) {
+    for (const [traitId, rawRank] of Object.entries(player.traits)) {
+      const rank = Math.max(0, rawRank ?? 0);
+      if (rank <= 0) continue;
+      const tDef = findTraitDef(traitId);
+      if (!tDef) continue;
+      const st = tDef.statsPerRank;
+      if (st.mainDamagePct) traitMainDamage += st.mainDamagePct * rank;
+      if (st.pierceBonus) traitPierce += st.pierceBonus * rank;
+      if (st.critChancePct) traitCritChance += st.critChancePct * rank;
+      if (st.critDmgPct) traitCritDmg += st.critDmgPct * rank;
+      if (st.multistrikeChancePct) traitMultistrike += st.multistrikeChancePct * rank;
+      if (st.hastePct) traitHaste += st.hastePct * rank;
+      if (st.moveSpeedPct) traitMoveSpeed += st.moveSpeedPct * rank;
+      if (st.pickupRadiusPct) traitPickupRadius += st.pickupRadiusPct * rank;
+      if (st.maxHpFlat) traitMaxHp += st.maxHpFlat * rank;
+      if (st.regenPerSec) traitRegen += st.regenPerSec * rank;
+      if (st.activeCdrPct) traitActiveCdr += st.activeCdrPct * rank;
+      if (st.baseArrowsBonus) traitArrows += st.baseArrowsBonus * rank;
+      if (st.spreadAngleBonusDeg) traitSpreadDeg += st.spreadAngleBonusDeg * rank;
+    }
+  }
+
+  // Class innate passive rules (e.g. Silver Archer Keen Hunter: +18% Multistrike, +1 Arrow Pierce)
+  let classBaseMultistrike = 0;
+  let classBasePierce = 0;
+  if (classDef.passiveRule.id === 'keen_hunter') {
+    classBaseMultistrike = classDef.passiveRule.params.baseMultistrikePct ?? 0.18;
+    classBasePierce = classDef.passiveRule.params.basePierceBonus ?? 1;
+  }
+
   // Recompute tag counts across equipped Auto-Weapons (aligned to 2-piece thresholds)
   const tagCounts: Record<BuildTag, number> = {
     kinetic: 0,
@@ -103,7 +150,10 @@ export function recalculatePlayerStats(player: PlayerState, save: Readonly<SaveS
 
   // Max HP (preserve extra HP gained cleanly without full-healing on stat refresh)
   const prevMaxHp = player.maxHp;
-  const newMaxHp = Math.max(1, Math.round(classDef.baseHp + hubStats.maxHpFlat + passiveMaxHp));
+  const newMaxHp = Math.max(
+    1,
+    Math.round(classDef.baseHp + hubStats.maxHpFlat + passiveMaxHp + traitMaxHp),
+  );
   player.maxHp = newMaxHp;
   if (prevMaxHp > 0 && newMaxHp > prevMaxHp) {
     player.hp = Math.min(newMaxHp, player.hp + (newMaxHp - prevMaxHp));
@@ -111,14 +161,26 @@ export function recalculatePlayerStats(player: PlayerState, save: Readonly<SaveS
     player.hp = newMaxHp;
   }
 
-  player.moveSpeed = classDef.baseMoveSpeed * (1 + hubStats.moveSpeedPct + passiveMoveSpeed);
-  player.pickupRadius = BASE_PICKUP_RADIUS * (1 + hubStats.pickupRadiusPct + passivePickupRadius);
+  const baseCrit = classDef.baseCritChance ?? BASE_CRIT_CHANCE;
+  player.moveSpeed =
+    classDef.baseMoveSpeed * Math.max(0.5, 1 + hubStats.moveSpeedPct + passiveMoveSpeed + traitMoveSpeed);
+  player.pickupRadius =
+    BASE_PICKUP_RADIUS * (1 + hubStats.pickupRadiusPct + passivePickupRadius + traitPickupRadius);
   player.damageMult = 1 + hubStats.damagePct + greedDmgBonus;
+  player.mainDamageMult = Math.max(0.4, 1 + traitMainDamage);
   player.areaMult = 1 + hubStats.areaPct + passiveArea + greedAreaBonus + voidAreaBonus;
-  player.hasteMult = 1 + passiveHaste;
-  player.critChance = Math.min(0.95, BASE_CRIT_CHANCE + hubStats.critChancePct + passiveCritChance);
-  player.critDamageMult = BASE_CRIT_DAMAGE + passiveCritDmg;
-  player.activeCdrMult = Math.max(0.45, 1 - passiveActiveCdr);
+  player.hasteMult = Math.max(0.45, 1 + passiveHaste + traitHaste);
+  player.critChance = Math.max(
+    0.02,
+    Math.min(0.95, baseCrit + hubStats.critChancePct + passiveCritChance + traitCritChance),
+  );
+  player.critDamageMult = BASE_CRIT_DAMAGE + passiveCritDmg + traitCritDmg;
+  player.activeCdrMult = Math.max(0.45, 1 - passiveActiveCdr - traitActiveCdr);
+  player.multistrikeChance = Math.max(0, classBaseMultistrike + traitMultistrike);
+  player.forcePierceBonus = Math.max(0, Math.round(classBasePierce + traitPierce));
+  player.baseArrowsBonus = Math.max(0, Math.round(traitArrows));
+  player.spreadAngleBonusDeg = Math.max(0, traitSpreadDeg);
+  player.regenPerSec = Math.max(0, traitRegen);
 
   player.maxDashCharges = classDef.dashCharges;
   player.dashRechargeDuration = Math.max(0.75, classDef.dashCooldownSec * (1 - hubStats.dashCdPct));
@@ -204,11 +266,54 @@ function buildEvolutionCards(
   return [makeCard(evoA), makeCard(evoB)];
 }
 
+function traitCategoryLabel(cat: TraitCategory): string {
+  switch (cat) {
+    case 'weapon_proficiency':
+      return 'WEAPON';
+    case 'proficient_stance':
+      return 'STANCE';
+    case 'dedication':
+      return 'DEDICATION';
+  }
+}
+
+function buildTraitCard(tDef: TraitDef, currentRank: number): DraftOption {
+  const isCap = tDef.tier === 'capstone';
+  return {
+    id: `trait_${tDef.id}_${currentRank + 1}`,
+    kind: 'trait',
+    targetId: tDef.id,
+    title: tDef.name,
+    subtitle: isCap ? 'TIER V' : traitCategoryLabel(tDef.category),
+    badge: isCap ? 'CAPSTONE' : 'TRAIT',
+    description: tDef.desc,
+    accentColor: tDef.accentColor,
+    tags: [],
+    currentLevel: currentRank,
+    nextLevel: currentRank + 1,
+    traitCategory: tDef.category,
+    isCapstone: isCap,
+  };
+}
+
+function isExclusiveGroupTaken(
+  traits: Readonly<Record<string, number>>,
+  exclusiveGroup: string,
+): boolean {
+  for (const t of TRAITS) {
+    if (t.exclusiveGroup === exclusiveGroup && (traits[t.id] ?? 0) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Generates 3 crisp level-up draft cards with soft synergy weighting & zero dead-end evolutions:
- * - Any Lv 4 unevolved Auto-Weapon immediately surfaces BOTH Branch A & Branch B Evolution cards.
- * - `forceEvolution` (e.g., Elite Chest) evolves a Lv 4 weapon or boosts the highest-level unevolved weapon.
- * - Soft bias favors upgrading owned weapons (pushing toward Lv 5 Evolution) & matching active Tags.
+ * Generates 3 crisp zero-duplicate level-up cards blending Halls of Torment Trait Trees
+ * with Secondary Abilities & Lv 5 Evolutions:
+ * - Priority 1: Newly unlocked Tier V Capstones (competing pair side-by-side!) or Lv 5 Weapon Evolution.
+ * - Priority 2: Up to 2 Core HoT Trait Tree cards (Weapon Proficiency, Proficient Stance, Dedication).
+ * - Priority 3: Secondary Abilities / Auto-Weapons & Weapon Upgrades.
  */
 export function generateDraftOptions(
   player: PlayerState,
@@ -218,26 +323,97 @@ export function generateDraftOptions(
   const classDef = getClassDef(player.classId);
   const selected: DraftOption[] = [];
   const usedKeys = new Set<string>();
+  const playerTraits = player.traits ?? {};
+  const catRanks = getTraitCategoryRanks(playerTraits);
 
-  // 1. Evolution priority: check for any Lv 4 unevolved weapon (or highest-level if forceEvolution)
-  const lv4Ready = player.weapons.filter((w) => w.level >= 4 && w.evolutionId === null);
-  let evoTarget = lv4Ready.length > 0 ? rng.pick(lv4Ready) : null;
+  // Priority 1A: Unlocked Tier V Capstones (offer BOTH competing capstones side-by-side!)
+  if (!forceEvolution) {
+    const unlockedGroups = new Map<string, TraitDef[]>();
+    for (const tDef of TRAITS) {
+      if (tDef.tier !== 'capstone') continue;
+      if ((playerTraits[tDef.id] ?? 0) >= tDef.maxRank) continue;
+      if (player.banishedIds.includes(tDef.id)) continue;
+      const req = tDef.requiresCategoryRanks ?? 4;
+      if (catRanks[tDef.category] < req) continue;
+      if (tDef.exclusiveGroup && isExclusiveGroupTaken(playerTraits, tDef.exclusiveGroup)) {
+        continue;
+      }
+      const groupKey = tDef.exclusiveGroup ?? tDef.id;
+      const list = unlockedGroups.get(groupKey) ?? [];
+      list.push(tDef);
+      unlockedGroups.set(groupKey, list);
+    }
 
-  if (!evoTarget && forceEvolution) {
-    const unevolved = player.weapons
-      .filter((w) => w.evolutionId === null)
-      .sort((a, b) => b.level - a.level);
-    evoTarget = unevolved[0] ?? null;
+    if (unlockedGroups.size > 0) {
+      const firstGroup = Array.from(unlockedGroups.values())[0]!;
+      for (const cap of firstGroup) {
+        if (selected.length >= 2) break;
+        selected.push(buildTraitCard(cap, playerTraits[cap.id] ?? 0));
+        usedKeys.add(`trait:${cap.id}`);
+      }
+    }
   }
 
-  if (evoTarget) {
-    const weaponDef = getAutoWeaponDef(evoTarget.weaponId);
-    const [cardA, cardB] = buildEvolutionCards(weaponDef, evoTarget.level);
-    selected.push(cardA, cardB);
-    usedKeys.add(`weapon:${weaponDef.id}`);
+  // Priority 1B: Lv 5 Weapon Evolution (if no capstone took slots, or when forceEvolution is true)
+  if (selected.length === 0) {
+    const lv4Ready = player.weapons.filter((w) => w.level >= 4 && w.evolutionId === null);
+    let evoTarget = lv4Ready.length > 0 ? rng.pick(lv4Ready) : null;
+
+    if (!evoTarget && forceEvolution) {
+      const unevolved = player.weapons
+        .filter((w) => w.evolutionId === null)
+        .sort((a, b) => b.level - a.level);
+      evoTarget = unevolved[0] ?? null;
+    }
+
+    if (evoTarget) {
+      const weaponDef = getAutoWeaponDef(evoTarget.weaponId);
+      const [cardA, cardB] = buildEvolutionCards(weaponDef, evoTarget.level);
+      selected.push(cardA, cardB);
+      usedKeys.add(`weapon:${weaponDef.id}`);
+    }
   }
 
-  // Build weighted candidate pool for remaining card slots
+  // Priority 2: Build Core HoT Trait candidate pool & pick up to 2 Core Traits (when 3 slots open)
+  const coreTraitCandidates: DraftOption[] = [];
+  const coreTraitWeights: number[] = [];
+  for (const tDef of TRAITS) {
+    if (tDef.tier !== 'core') continue;
+    const rank = playerTraits[tDef.id] ?? 0;
+    if (rank >= tDef.maxRank || player.banishedIds.includes(tDef.id)) continue;
+    const key = `trait:${tDef.id}`;
+    if (usedKeys.has(key)) continue;
+    coreTraitCandidates.push(buildTraitCard(tDef, rank));
+    // Slight preference for Weapon Proficiency & Proficient Stance so players reach Tier V briskly!
+    const catWeight =
+      tDef.category === 'weapon_proficiency'
+        ? 3.8
+        : tDef.category === 'proficient_stance'
+          ? 3.6
+          : 2.6;
+    const investBonus = rank > 0 && rank < tDef.maxRank ? 1.15 : 1.0;
+    coreTraitWeights.push(catWeight * investBonus);
+  }
+
+  const targetCoreTraits = selected.length === 0 ? 2 : 0;
+  let pickedCoreTraits = 0;
+  while (
+    pickedCoreTraits < targetCoreTraits &&
+    selected.length < 3 &&
+    coreTraitCandidates.length > 0
+  ) {
+    const picked = rng.weightedPick(coreTraitCandidates, coreTraitWeights);
+    const idx = coreTraitCandidates.indexOf(picked);
+    if (idx >= 0) {
+      coreTraitCandidates.splice(idx, 1);
+      coreTraitWeights.splice(idx, 1);
+    }
+    selected.push(picked);
+    usedKeys.add(`trait:${picked.targetId}`);
+    pickedCoreTraits++;
+  }
+
+  // Priority 3: Build weighted Secondary Ability / Weapon Upgrade / Passive candidate pool
   const candidates: DraftOption[] = [];
   const weights: number[] = [];
 
@@ -271,24 +447,26 @@ export function generateDraftOptions(
       currentLevel: wSlot.level,
       nextLevel: nextLv,
     });
-    // Strongly favor completing a weapon to Lv 4 so evolutions pop by ~2:15
     weights.push(wSlot.level === 3 ? 4.8 : 3.6);
   }
 
-  // Draft new Auto-Weapons if slots remain
+  // Draft new Secondary Abilities / Auto-Weapons if slots remain
   if (player.weapons.length < classDef.autoWeaponSlots) {
+    const isArcher = player.classId === 'huntress_archer';
     for (const wDef of AUTO_WEAPONS) {
       if (ownedWeaponIds.has(wDef.id) || player.banishedIds.includes(wDef.id)) continue;
       const key = `weapon:${wDef.id}`;
       if (usedKeys.has(key)) continue;
 
       const sharesTag = wDef.tags.some((t) => ownedTags.has(t));
+      const archerAffinity =
+        isArcher && (wDef.id === 'phantom_needles' || wDef.id === 'transfixion') ? 1.8 : 1.0;
       candidates.push({
         id: `new_w_${wDef.id}`,
         kind: 'new_weapon',
         targetId: wDef.id,
         title: wDef.name,
-        subtitle: 'NEW WEAPON',
+        subtitle: 'ABILITY',
         badge: 'NEW',
         description: wDef.description,
         accentColor: wDef.accentColor,
@@ -296,7 +474,7 @@ export function generateDraftOptions(
         currentLevel: 0,
         nextLevel: 1,
       });
-      weights.push(sharesTag ? 3.5 : 2.3);
+      weights.push((sharesTag ? 3.5 : 2.4) * archerAffinity);
     }
   }
 
@@ -317,7 +495,7 @@ export function generateDraftOptions(
       currentLevel: pSlot.level,
       nextLevel: pSlot.level + 1,
     });
-    weights.push(2.3);
+    weights.push(2.1);
   }
 
   // Draft new passives if slots remain
@@ -337,8 +515,14 @@ export function generateDraftOptions(
         currentLevel: 0,
         nextLevel: 1,
       });
-      weights.push(1.7);
+      weights.push(1.5);
     }
+  }
+
+  // Include remaining unpicked core traits as lower-weight fallbacks so all 3 slots stay rich
+  for (let i = 0; i < coreTraitCandidates.length; i++) {
+    candidates.push(coreTraitCandidates[i]!);
+    weights.push(coreTraitWeights[i]! * 0.55);
   }
 
   // Weighted sample without replacement until 3 options are selected
@@ -475,6 +659,34 @@ export function applyDraftOption(
       const pDef = getPassiveDef(option.targetId);
       if (!slot || slot.level >= pDef.maxLevel) return false;
       slot.level += 1;
+      break;
+    }
+
+    case 'trait': {
+      const tDef = findTraitDef(option.targetId);
+      if (!tDef) return false;
+      if (!player.traits) player.traits = {};
+      const curRank = player.traits[tDef.id] ?? 0;
+      if (curRank >= tDef.maxRank) return false;
+      if (
+        tDef.exclusiveGroup &&
+        curRank === 0 &&
+        isExclusiveGroupTaken(player.traits, tDef.exclusiveGroup)
+      ) {
+        return false;
+      }
+      player.traits[tDef.id] = curRank + 1;
+      events.emit({
+        type: 'callout',
+        x: player.x,
+        y: player.y - 38,
+        text:
+          tDef.tier === 'capstone'
+            ? `${tDef.name.toUpperCase()} UNLOCKED!`
+            : `${tDef.name.toUpperCase()} +1`,
+        color: tDef.tier === 'capstone' ? '#FFE600' : tDef.accentColor,
+        scale: tDef.tier === 'capstone' ? 1.4 : 1.05,
+      });
       break;
     }
 

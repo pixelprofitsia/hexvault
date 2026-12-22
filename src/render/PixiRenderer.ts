@@ -1963,6 +1963,25 @@ export class PixiRenderer {
       if (e.isElite) {
         this.drawEliteChrome(auraG, hpG, e, eix, eiy, useMedieval);
       }
+
+      // Subtle crisp violet Fragile debuff indicator (Transfixion) above & beneath afflicted enemies!
+      if (e.fragileTimer > 0) {
+        const frx = (e.radius + 5) * ISO_ELLIPSE_RX;
+        const fry = (e.radius + 5) * ISO_ELLIPSE_RY;
+        auraG.ellipse(eix, eiy + 2, frx, fry).stroke({
+          width: 2.2,
+          color: COMIC_PALETTE.violetNum,
+          alpha: 0.72,
+        });
+        const markY = useMedieval
+          ? eiy - this.getMedievalEnemyTargetHeight(e) * 0.78 - (e.isElite ? 22 : 10)
+          : eiy - e.radius - 16;
+        hpG
+          .poly([eix, markY - 6, eix + 5, markY, eix, markY + 6, eix - 5, markY], true)
+          .fill({ color: COMIC_PALETTE.violetNum, alpha: 0.95 })
+          .stroke({ width: 1.8, color: COMIC_PALETTE.inkNum });
+        hpG.circle(eix, markY, 1.8).fill({ color: COMIC_PALETTE.goldNum });
+      }
     }
 
     finalizePool(this.shadowPool);
@@ -2176,9 +2195,18 @@ export class PixiRenderer {
     const isoVy = worldToIsoY(player.vx, player.vy);
     const isoSpeed = Math.hypot(isoVx, isoVy);
     const isoAimX = (Math.cos(player.aimAngle) - Math.sin(player.aimAngle)) * ISO_SCALE_X;
+    const isArcher = player.classId === 'huntress_archer';
 
-    // Smooth Hero facing hysteresis: move direction first, stationary combat aim second, HOLD steady otherwise!
-    if (Math.abs(isoVx) > 8) {
+    // Smooth Hero facing hysteresis:
+    // - In Camp: movement-driven facing feels natural walking around the campfire.
+    // - In Combat on Archer OR Manual Aim: let `isoAimX` guide facing so the drawn bow aims cleanly at targets!
+    if (!world.map.isCamp && (isArcher || !player.autoAimLocked)) {
+      if (Math.abs(isoAimX) > 0.12) {
+        this.heroFacingLeft = isoAimX < 0;
+      } else if (Math.abs(isoVx) > 8) {
+        this.heroFacingLeft = isoVx < 0;
+      }
+    } else if (Math.abs(isoVx) > 8) {
       this.heroFacingLeft = isoVx < 0;
     } else if (!world.map.isCamp && Math.abs(isoAimX) > 0.12) {
       this.heroFacingLeft = isoAimX < 0;
@@ -2237,8 +2265,13 @@ export class PixiRenderer {
         hero.rotation = isoVy * 0.0003 * flipX;
         hero.tint = 0xffffff;
       } else {
-        const kKey: MedievalSpriteKey =
-          player.dashActiveTimer > 0 ? 'hero_knight_dash' : 'hero_knight_idle';
+        const kKey: MedievalSpriteKey = isArcher
+          ? player.dashActiveTimer > 0
+            ? 'hero_archer_dash'
+            : 'hero_archer_idle'
+          : player.dashActiveTimer > 0
+            ? 'hero_knight_dash'
+            : 'hero_knight_idle';
         const kTex =
           (flashing
             ? this.registry.getMedievalFlashTexture(kKey, facingLeft)
@@ -2247,7 +2280,13 @@ export class PixiRenderer {
 
         hero.texture = kTex;
         hero.anchor.set(0.5, 0.72);
-        const baseScale = player.dashActiveTimer > 0 ? 76 / 146 : 72 / 148;
+        const baseScale = isArcher
+          ? player.dashActiveTimer > 0
+            ? 74 / 135
+            : 72 / 148
+          : player.dashActiveTimer > 0
+            ? 76 / 146
+            : 72 / 148;
         let sx = baseScale;
         let sy = baseScale;
 
@@ -2260,7 +2299,7 @@ export class PixiRenderer {
         }
 
         hero.position.set(heroIsoX, heroIsoY + 8 + runHop);
-        // Positive scale.x always — genuine left & right White Plate Knight models!
+        // Positive scale.x always — genuine left & right White Plate Knight & Silver Archer models!
         hero.scale.set(sx, sy);
         hero.rotation = player.dashActiveTimer > 0 ? flipX * 0.07 : isoVx * 0.0004;
         hero.tint = flashing
@@ -2276,9 +2315,13 @@ export class PixiRenderer {
       hero.alpha =
         player.invulnTimer > 0 && player.dashActiveTimer <= 0 && (stepBeat & 1) === 0 ? 0.55 : 1;
 
-      const showAltWeapon = !isMounted && player.equippedGear.weapon !== 'arc_cleaver';
+      const showAltWeapon =
+        !isMounted &&
+        player.equippedGear.weapon !== 'arc_cleaver' &&
+        player.equippedGear.weapon !== 'silver_warbow';
       const showAltOffhand =
         !isMounted &&
+        !isArcher &&
         player.equippedGear.offhand !== 'aegis_grimoire' &&
         player.equippedGear.offhand !== 'vortex_grimoire';
 
@@ -2394,6 +2437,7 @@ export class PixiRenderer {
     const cleaveTex = this.registry.getMedievalTexture('vfx_cleave');
     const orbitalTex = this.registry.getMedievalTexture('vfx_orbitals');
     const lightningTex = this.registry.getMedievalTexture('vfx_lightning_burst');
+    const silverArrowTex = this.registry.getMedievalTexture('vfx_silver_arrow');
 
     for (let i = 0; i < projs.length; i++) {
       const p = projs[i]!;
@@ -2516,6 +2560,104 @@ export class PixiRenderer {
             .lineTo(eix, eiy)
             .stroke({ width: 1.5, color: COMIC_PALETTE.paperWhiteNum, alpha: friendlyAlphaCap });
         }
+        continue;
+      }
+
+      if (p.kind === 'silver_arrow') {
+        const ivx = worldToIsoX(p.vx, p.vy);
+        const ivy = worldToIsoY(p.vx, p.vy);
+        const arrowAngle = Math.hypot(ivx, ivy) > 1 ? Math.atan2(ivy, ivx) : isoAngle;
+        if (silverArrowTex) {
+          // Real `vfx_silver_arrow` medieval emerald-gold arrow from packed atlas (positive scale.x!)
+          const s = acquireSprite(this.friendlyProjPool);
+          s.texture = silverArrowTex;
+          s.anchor.set(0.65, 0.5);
+          s.position.set(pix, piy - 10);
+          const sc = p.isCrit ? 0.62 : 0.54;
+          s.scale.set(sc, sc);
+          s.rotation = arrowAngle;
+          s.tint = p.isCrit ? COMIC_PALETTE.goldNum : 0xffffff;
+          s.alpha = Math.min(1, friendlyAlphaCap * 1.06);
+        } else {
+          const cos = Math.cos(arrowAngle);
+          const sin = Math.sin(arrowAngle);
+          beams
+            .moveTo(pix - cos * 22, piy - 10 - sin * 22)
+            .lineTo(pix + cos * 16, piy - 10 + sin * 16)
+            .stroke({ width: 5, color: COMIC_PALETTE.inkNum, alpha: friendlyAlphaCap, cap: 'round' });
+          beams
+            .moveTo(pix - cos * 22, piy - 10 - sin * 22)
+            .lineTo(pix + cos * 16, piy - 10 + sin * 16)
+            .stroke({ width: 2.6, color: COMIC_PALETTE.emeraldNum, alpha: friendlyAlphaCap, cap: 'round' });
+        }
+        continue;
+      }
+
+      if (p.kind === 'phantom_needle') {
+        // Sleek ultra-crisp electric-cyan glowing Phantom Needles (batched in beamVfxLayer = 0 extra draws!)
+        const ivx = worldToIsoX(p.vx, p.vy);
+        const ivy = worldToIsoY(p.vx, p.vy);
+        const nAngle = Math.hypot(ivx, ivy) > 1 ? Math.atan2(ivy, ivx) : isoAngle;
+        const cos = Math.cos(nAngle);
+        const sin = Math.sin(nAngle);
+        const tailX = pix - cos * 24;
+        const tailY = piy - 10 - sin * 24;
+        const tipX = pix + cos * 14;
+        const tipY = piy - 10 + sin * 14;
+        const col = p.isCrit ? COMIC_PALETTE.goldNum : COMIC_PALETTE.cyanNum;
+        beams
+          .moveTo(tailX, tailY)
+          .lineTo(tipX, tipY)
+          .stroke({ width: 6, color: COMIC_PALETTE.inkNum, alpha: friendlyAlphaCap * 0.85, cap: 'round' });
+        beams
+          .moveTo(tailX, tailY)
+          .lineTo(tipX, tipY)
+          .stroke({ width: 3, color: col, alpha: friendlyAlphaCap, cap: 'round' });
+        beams
+          .moveTo(pix - cos * 6, piy - 10 - sin * 6)
+          .lineTo(tipX, tipY)
+          .stroke({ width: 1.6, color: COMIC_PALETTE.paperWhiteNum, alpha: Math.min(1, friendlyAlphaCap * 1.05), cap: 'round' });
+        continue;
+      }
+
+      if (p.kind === 'transfix_bolt') {
+        // Vivid violet-gold runic piercing Transfixion lance!
+        const ivx = worldToIsoX(p.vx, p.vy);
+        const ivy = worldToIsoY(p.vx, p.vy);
+        const tAngle = Math.hypot(ivx, ivy) > 1 ? Math.atan2(ivy, ivx) : isoAngle;
+        const cos = Math.cos(tAngle);
+        const sin = Math.sin(tAngle);
+        const nx = -sin;
+        const ny = cos;
+        const tailX = pix - cos * 28;
+        const tailY = piy - 10 - sin * 28;
+        const tipX = pix + cos * 18;
+        const tipY = piy - 10 + sin * 18;
+        beams
+          .moveTo(tailX, tailY)
+          .lineTo(tipX, tipY)
+          .stroke({ width: 7.5, color: COMIC_PALETTE.inkNum, alpha: friendlyAlphaCap * 0.9, cap: 'round' });
+        beams
+          .moveTo(tailX, tailY)
+          .lineTo(tipX, tipY)
+          .stroke({ width: 4, color: COMIC_PALETTE.violetNum, alpha: friendlyAlphaCap, cap: 'round' });
+        // Golden runic arrowhead
+        beams
+          .poly(
+            [
+              tipX + cos * 6,
+              tipY + sin * 6,
+              tipX - cos * 7 + nx * 6,
+              tipY - sin * 7 + ny * 6,
+              tipX - cos * 4,
+              tipY - sin * 4,
+              tipX - cos * 7 - nx * 6,
+              tipY - sin * 7 - ny * 6,
+            ],
+            true,
+          )
+          .fill({ color: COMIC_PALETTE.goldNum, alpha: friendlyAlphaCap })
+          .stroke({ width: 1.8, color: COMIC_PALETTE.inkNum, alpha: friendlyAlphaCap });
         continue;
       }
 

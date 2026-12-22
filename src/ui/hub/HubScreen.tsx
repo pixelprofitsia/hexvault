@@ -31,8 +31,10 @@ const SLOTS: readonly { slot: GearSlot; label: string }[] = [
 
 const PREVIEW_ASSETS = {
   knight: './assets/preview_knight.png',
+  archer: './assets/preview_archer.png',
   warhorse: './assets/preview_warhorse.png',
   sword: './assets/preview_sword.png',
+  warbow: './assets/preview_warbow.png',
   shield: './assets/preview_shield.png',
 } as const;
 
@@ -116,6 +118,9 @@ function anyGearUpgradeAvailable(save: Readonly<SaveState>): boolean {
 function GearThumb({ item, size = 30 }: { item: GearItemDef; size?: number }) {
   if (item.id === 'arc_cleaver') {
     return <img src={PREVIEW_ASSETS.sword} alt="" draggable={false} />;
+  }
+  if (item.id === 'silver_warbow') {
+    return <img src={PREVIEW_ASSETS.warbow} alt="" draggable={false} />;
   }
   if (item.id === 'aegis_grimoire') {
     return <img src={PREVIEW_ASSETS.shield} alt="" draggable={false} />;
@@ -875,7 +880,11 @@ export const HubScreen: React.FC<HubScreenProps> = ({
                         draggable={false}
                       />
                       <img
-                        src={PREVIEW_ASSETS.knight}
+                        src={
+                          save.selectedClassId === 'huntress_archer'
+                            ? PREVIEW_ASSETS.archer
+                            : PREVIEW_ASSETS.knight
+                        }
                         alt={selectedClass.name}
                         className="hv-doll-knight"
                         draggable={false}
@@ -1019,10 +1028,32 @@ export const HubScreen: React.FC<HubScreenProps> = ({
                       SETTINGS
                     </div>
 
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700 }}>Auto-Aim [TAB]</span>
+                      <button
+                        type="button"
+                        className={`hv-btn hv-btn--sm ${save.settings.autoAim ? 'hv-btn--cyan' : 'hv-btn--gold'}`}
+                        onClick={() => bridge.dispatch({ type: 'toggle_auto_aim' })}
+                      >
+                        <span>{save.settings.autoAim ? 'ON' : 'OFF'}</span>
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700 }}>Auto-Attack [T]</span>
+                      <button
+                        type="button"
+                        className={`hv-btn hv-btn--sm ${save.settings.autoAttack ? 'hv-btn--emerald' : 'hv-btn--gold'}`}
+                        onClick={() => bridge.dispatch({ type: 'toggle_auto_attack' })}
+                      >
+                        <span>{save.settings.autoAttack ? 'ON' : 'OFF'}</span>
+                      </button>
+                    </div>
+
                     {(
                       [
-                        ['muted', 'Mute Audio'],
                         ['autoCastActives', 'Auto-Cast Actives'],
+                        ['muted', 'Mute Audio'],
                         ['reducedFlash', 'Reduced Flash'],
                         ['screenShake', 'Screen Shake'],
                       ] as const
