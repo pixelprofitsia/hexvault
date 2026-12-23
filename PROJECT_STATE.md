@@ -14,6 +14,8 @@ Continue building **HEXVAULT** (Spider-Verse graphic-novel **Real-Time 3D Three.
   - **Live Browser Verification (Desktop `1600×1000` + Mobile Landscape `844×390?mobile=1`):** **0 console/network errors**, steady **`60 FPS` (`0.50 ms` sim, `1.90 ms` render)** @ **`457` 3D undead + towering 3D Lord Frankenstein**.
 
 ## Delivered Inventory (`v0.1.0-m1` → `v0.7.0-3d`)
+- **Blender 3D Orthographic Reference Kit (`assets/blender-refs/`, `scripts/slice_blender_refs.py`):**
+  - 12 crisp 16:9 orthographic 4-view turnaround & weapon blueprint sheets (`sheets/01`..`12`), auto-sliced into **42 baseline-aligned transparent PNGs** (`views/<slug>/01_front..04_right.png`), one-click Blender importer (`blender_load_refs.py`), setup/GLB export guide (`README_BLENDER.md`), and master overview (`blender_refs_contact_sheet.png`).
 - **Real-Time 3D Three.js Cel-Shaded Engine (`src/render3d/`, `v0.7.0-3d`):**
   - **`ThreeRenderer.ts`** (active engine in `src/main.ts`, `@render3d/*` alias): Exact 2:1 dimetric `OrthographicCamera` (`D = 1200`, `(+0.612372D, +0.5D, +0.612372D)` aligned `0.00°` to `IsoProjection`), Raycaster `y = 0` `screenToWorld`, Spider-Verse 3-point cel lighting, adaptive mobile thermal DPR, and live 360° yaw (`atan2(dx, dz)`).
   - **`ToonMaterials.ts`, `HeroModels3D.ts`, `BossModel3D.ts`**: 3-step `NearestFilter` cel ramp, `#0B0A14` inverted-hull ink outlines, `#F8F7FF` hit-flash (respecting `reducedFlash` accessibility!), `mergeColoredParts` single-mesh merger, **3D Hornless White Plate Knight** (~46.5u), **3D Silver Archer** (~45.3u hooded + warbow), **3D White Armored Warhorse** (+ mounted Knight/Archer rigs), and towering **108u 3D Lord Frankenstein** (neck bolts, chains, Phase-2 lightning crystal & animated portcullis cleaver).
