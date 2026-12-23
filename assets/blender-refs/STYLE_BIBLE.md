@@ -15,7 +15,7 @@ Rather than baking flat 2D comic lines into textures, Three.js applies dynamic p
 2. **Stepped Timing ("On Twos" & "On Ones"):** Characters and undead animate with punchy quantized **12 FPS ("on twos")** walk/idle poses that snap into fluid **24 FPS ("on ones")** during dashes, crits, and impacts—never floaty linear CG tweening.
 3. **Motion Without Blur & Print Imperfections:** Zero standard CG motion blur; instead use geometric 3D **smear frames**, sharp **ink streaks**, and brief **CMYK offset misregistration** (cyan/magenta/yellow print shifts) on heavy crits, dashes, and Boss slams.
 4. **Per-Faction Visual Rulebook:**
-   - **White Order Heroes (Knight, Archer, Warhorse):** Crisp ivory-white faceted armor plates, warm gold & emerald-cyan accents, clean studio highlights, bold graphic smear arcs.
+   - **White Order Heroes (Knight, Archer, Warhorse):** Crisp ivory-white faceted armor plates (White Plate Knight visor slit is pure matte dark black — NO glowing eyes), warm gold & emerald-cyan accents, clean studio highlights, bold graphic smear arcs.
    - **Undead Horde & Lord Frankenstein:** Grittier cross-hatched dark shadows, muted olive/slate/burnt-orange/crimson low-poly forms, sharp neon-green/magenta/amber emissive weakpoints & fissures.
 
 ## 2. Reference Asset Locations
