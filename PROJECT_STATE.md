@@ -1,7 +1,7 @@
 # HEXVAULT — Project State
 
 ## Resume Prompt
-Read `PROJECT_STATE.md` and `assets/blender-refs/STYLE_BIBLE.md` inside `/Users/arturstitovs/Desktop/antigravity/my game` (note the 4 user style references in `assets/blender-refs/style-references/`). Continue generating the remaining faceted low-poly 3D Blender turnaround sheets (`assets/blender-refs-lowpoly/`) matching the 4 uploaded low-poly 3D examples and upgrade `src/render3d/` shaders/timing with true *Across the Spider-Verse* halftone, cross-hatching, stepped 12/24 FPS animation, smear frames & CMYK misregistration!
+Read `PROJECT_STATE.md` and `assets/blender-refs/STYLE_BIBLE.md` inside `/Users/arturstitovs/Desktop/antigravity/my game`. All 12 faceted low-poly 3D Blender turnaround sheets (`assets/blender-refs-lowpoly/`, 32 aligned transparent PNGs + `blender_load_lowpoly_refs.py`) are complete! Next: upgrade `src/render3d/` shaders/timing with true *Across the Spider-Verse* halftone, cross-hatching, stepped 12/24 FPS animation, smear frames & CMYK misregistration (and/or import Blender-sculpted low-poly GLB rigs).
 
 ## Current Status — `v0.7.0-3d` (Real-Time Three.js 3D Cel-Shaded Engine, Flat Painted Ground Maps & 10-Min HoT Pacing) COMPLETE
 - **Live Playable Build (GitHub Pages / Installable PWA):** https://pixelprofitsia.github.io/hexvault/
@@ -14,9 +14,11 @@ Read `PROJECT_STATE.md` and `assets/blender-refs/STYLE_BIBLE.md` inside `/Users/
   - **Live Browser Verification (Desktop `1600×1000` + Mobile Landscape `844×390?mobile=1`):** **0 console/network errors**, steady **`60 FPS` (`0.50 ms` sim, `1.90 ms` render)** @ **`457` 3D undead + towering 3D Lord Frankenstein**.
 
 ## Delivered Inventory (`v0.1.0-m1` → `v0.7.0-3d`)
-- **New Visual Art Direction (`assets/blender-refs/STYLE_BIBLE.md` + `assets/blender-refs/style-references/`):**
-  - Locked clean **stylized faceted low-poly 3D** character aesthetic (3-view Front/Side/Back A-pose matte faceted 3D renders on `#E4E8ED`, zero baked 2D black outlines) paired with real-time ***Across the Spider-Verse*** Three.js runtime shaders (light-reactive halftone + cross-hatching, stepped 12/24 FPS animation, geometric smear frames & CMYK print misregistration). Proof-of-style low-poly samples started in `assets/blender-refs-lowpoly/`.
-- **Blender 3D Orthographic Reference Kit (`assets/blender-refs/`, `scripts/slice_blender_refs.py`):**
+- **New Visual Art Direction & Complete Faceted Low-Poly 3D Kit (`assets/blender-refs/STYLE_BIBLE.md`, `assets/blender-refs-lowpoly/`, `scripts/slice_lowpoly_refs.py`):**
+  - Locked clean **stylized faceted low-poly 3D** character aesthetic (`ref_style_01`–`04` in `assets/blender-refs/style-references/`) paired with real-time ***Across the Spider-Verse*** Three.js runtime shaders.
+  - **COMPLETE 12-sheet faceted low-poly 3D turnaround kit (`assets/blender-refs-lowpoly/sheets/`):** 10 clean 3-view Front | Right Side | Back Neutral A-Pose sheets (`01` White Knight w/ matte black visor slit & no glowing eyes, `02` Silver Archer, `03` White Armored Warhorse, `05` Rot Zombie, `06` Crypt Ghoul, `07` Undead Knight Charger, `08` Blood Vampire, `09` Tomb Sentinel, `10` Plague Abomination, `11` Lord Frankenstein Boss) + 2 flat multi-view weapon sheets (`04` Hero Weapons, `12` Monster Weapons) — all `1344×756`, zero 2D black outlines, flat `#E4E8ED` studio background.
+  - Auto-sliced into **32 baseline-aligned transparent Blender PNGs** (`views/<slug>/01_front..03_back.png` + `04_hero_weapons_transparent.png` & `12_monster_weapons_transparent.png` with enclosed bowstring/portcullis/handle pocket cutout), one-click 3-view Blender importer (`blender_load_lowpoly_refs.py`), master overview (`lowpoly_refs_contact_sheet.png`), and dark-slate baseline QA sheet (`lowpoly_alpha_qa.png`).
+- **Legacy 2D Comic Ink Turnaround Kit (`assets/blender-refs/`, `scripts/slice_blender_refs.py`, Preserved):**
   - 12 crisp 16:9 orthographic 4-view turnaround & weapon blueprint sheets (`sheets/01`..`12`), auto-sliced into **42 baseline-aligned transparent PNGs** (`views/<slug>/01_front..04_right.png`), one-click Blender importer (`blender_load_refs.py`), setup/GLB export guide (`README_BLENDER.md`), and master overview (`blender_refs_contact_sheet.png`).
 - **Real-Time 3D Three.js Cel-Shaded Engine (`src/render3d/`, `v0.7.0-3d`):**
   - **`ThreeRenderer.ts`** (active engine in `src/main.ts`, `@render3d/*` alias): Exact 2:1 dimetric `OrthographicCamera` (`D = 1200`, `(+0.612372D, +0.5D, +0.612372D)` aligned `0.00°` to `IsoProjection`), Raycaster `y = 0` `screenToWorld`, Spider-Verse 3-point cel lighting, adaptive mobile thermal DPR, and live 360° yaw (`atan2(dx, dz)`).
