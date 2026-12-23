@@ -258,10 +258,18 @@ export interface DeedDef {
   rewardAmount?: number;
 }
 
+export type EnemySizeTier = 'small' | 'big' | 'huge';
+export type EnemyCombatStyle = 'melee' | 'mage';
+export type EnemyFaction = 'undead' | 'demon';
+export type RaidBiomeId = 'ashwood_citadel' | 'brimstone_sanctum';
+
 export interface EnemyDef {
   id: string;
   name: string;
   role: EnemyRole;
+  sizeTier?: EnemySizeTier;
+  combatStyle?: EnemyCombatStyle;
+  faction?: EnemyFaction;
   maxHp: number;
   speed: number;
   radius: number;
@@ -410,6 +418,10 @@ export interface LevelMapDef {
   id: string;
   name: string;
   subtitle: string;
+  biomeId?: RaidBiomeId;
+  groundTexture?: string;
+  themeAccentColor?: string;
+  abyssColor?: string;
   width: number;
   height: number;
   perimeterInset: number;
@@ -420,4 +432,24 @@ export interface LevelMapDef {
   zones: readonly MapZoneDef[];
   obstacles: readonly MapObstacle[];
   interactables: readonly MapInteractable[];
+}
+
+export interface RaidBiomeDef {
+  id: RaidBiomeId;
+  name: string;
+  shortName: string;
+  subtitle: string;
+  factionLabel: string;
+  accentColor: string;
+  map: LevelMapDef;
+  waves: readonly WaveDef[];
+  formations: readonly FormationDef[];
+  boss: BossDef;
+  openingEnemyId: string;
+  openingPackCount: number;
+  shrineEliteId: string;
+  shrineEliteName: string;
+  shrineSwarmerId: string;
+  bossAddEnemyId: string;
+  debugRoleMap: Record<EnemyRole, string>;
 }

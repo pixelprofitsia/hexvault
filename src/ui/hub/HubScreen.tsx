@@ -6,8 +6,10 @@ import {
   getClassDef,
   getGearBySlot,
   getGearDef,
+  getRaidBiome,
+  RAID_BIOMES,
 } from '@data/index';
-import type { CampStationKind, GearItemDef, GearSlot, GearStatKey } from '@data/schemas';
+import type { CampStationKind, GearItemDef, GearSlot, GearStatKey, RaidBiomeId } from '@data/schemas';
 import type { TouchAdapter } from '@input/TouchAdapter';
 import type { TouchAimSlot } from '@input/types';
 import type { SaveState, VisualSettings } from '@sim/meta/SaveSchema';
@@ -323,6 +325,7 @@ export const HubScreen: React.FC<HubScreenProps> = ({
   const isTouch = deviceType === 'touch';
   const hasAnyUpgrade = anyGearUpgradeAvailable(save);
   const selectedClass = getClassDef(save.selectedClassId);
+  const selectedBiome = getRaidBiome(save.selectedBiomeId);
   const equippedMount = getGearDef(save.equippedGear.mount);
   const slotItems = getGearBySlot(selectedSlot);
   const mountItems = getGearBySlot('mount');
@@ -413,6 +416,10 @@ export const HubScreen: React.FC<HubScreenProps> = ({
   const handleSelectClass = (classId: string) => {
     bridge.dispatch({ type: 'select_class', classId });
     setDollBounceKey((k) => k + 1);
+  };
+
+  const handleSelectBiome = (biomeId: RaidBiomeId) => {
+    bridge.dispatch({ type: 'select_biome', biomeId });
   };
 
   const handleEquipGear = (gearId: string) => {
@@ -645,6 +652,46 @@ export const HubScreen: React.FC<HubScreenProps> = ({
             </div>
 
             <div className="hv-camp-cluster" data-ui-interactive="true">
+              <div
+                style={{
+                  display: 'inline-flex',
+                  gap: 4,
+                  alignItems: 'center',
+                  background: 'rgba(11, 10, 20, 0.82)',
+                  border: '2px solid #0B0A14',
+                  padding: '2px 4px',
+                }}
+                aria-label="Select Raid Biome"
+              >
+                {RAID_BIOMES.map((biome) => {
+                  const active = save.selectedBiomeId === biome.id;
+                  return (
+                    <button
+                      key={biome.id}
+                      type="button"
+                      className={`hv-btn hv-btn--sm ${
+                        active
+                          ? biome.id === 'brimstone_sanctum'
+                            ? 'hv-btn--magenta'
+                            : 'hv-btn--emerald'
+                          : ''
+                      }`}
+                      style={
+                        active && biome.id === 'brimstone_sanctum'
+                          ? { background: '#FF5E00', color: '#0B0A14' }
+                          : undefined
+                      }
+                      title={`${biome.name} — ${biome.subtitle}`}
+                      onClick={() => handleSelectBiome(biome.id)}
+                    >
+                      <span>
+                        {biome.id === 'brimstone_sanctum' ? '🔥 ' : '⚔ '}
+                        {biome.shortName}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
               <button
                 type="button"
                 className="hv-btn hv-btn--sm hv-camp-quick-btn"
@@ -696,13 +743,20 @@ export const HubScreen: React.FC<HubScreenProps> = ({
               {activeCampStation === 'raid_gate' ? (
                 <div className="hv-camp-gate-card">
                   <div className="hv-unskew hv-camp-gate-inner">
-                    <div className="hv-display" style={{ fontSize: 15, color: '#00F5A0' }}>
-                      ⚔ ENTERING ASHWOOD CITADEL...
+                    <div
+                      className="hv-display"
+                      style={{ fontSize: 15, color: selectedBiome.accentColor }}
+                    >
+                      {selectedBiome.id === 'brimstone_sanctum' ? '🔥' : '⚔'} ENTERING{' '}
+                      {selectedBiome.name.toUpperCase()}...
                     </div>
                     <div className="hv-camp-gate-track" aria-label="Raid Gate Progress">
                       <div
                         className="hv-camp-gate-fill"
-                        style={{ width: `${Math.round(Math.max(0.06, campGateProgress) * 100)}%` }}
+                        style={{
+                          width: `${Math.round(Math.max(0.06, campGateProgress) * 100)}%`,
+                          background: selectedBiome.accentColor,
+                        }}
                       />
                     </div>
                   </div>

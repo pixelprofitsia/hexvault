@@ -1,9 +1,9 @@
 import {
   getEnemyDef,
-  LEVEL1_FORMATIONS,
+  getRaidBiome,
   LEVEL1_WAVES,
 } from '@data/index';
-import type { EnemyRole, FormationDef, WaveDef } from '@data/schemas';
+import type { EnemyRole, FormationDef, RaidBiomeDef, WaveDef } from '@data/schemas';
 import { isPositionBlocked } from '@sim/spatial/MapCollision';
 import type { CombatContext } from '@sim/systems/ProjectileSystem';
 import type { EnemyState } from '@sim/types';
@@ -100,6 +100,7 @@ export class WaveDirector {
   public earlyExtractionOpened = false;
   public bossSpawned = false;
 
+  private biome: RaidBiomeDef = getRaidBiome('ashwood_citadel');
   private spawnTimer = 0.4;
   private triggeredFormationMask = 0;
   private readonly triggeredElites = new Set<string>();
@@ -126,11 +127,16 @@ export class WaveDirector {
   }
 
   get currentWave(): WaveDef {
-    return LEVEL1_WAVES[this.currentWaveIndex] ?? LEVEL1_WAVES[LEVEL1_WAVES.length - 1]!;
+    const waves = this.biome.waves;
+    return waves[this.currentWaveIndex] ?? waves[waves.length - 1]!;
   }
 
   get totalWaves(): number {
-    return LEVEL1_WAVES.length;
+    return this.biome.waves.length;
+  }
+
+  configureForBiome(biome: RaidBiomeDef): void {
+    this.biome = biome;
   }
 
   reset(): void {
@@ -152,7 +158,7 @@ export class WaveDirector {
 
   /** Emits Wave 1 start and drops an initial opening pack so combat starts immediately. */
   startOpeningWave(ctx: CombatContext): void {
-    const w0 = LEVEL1_WAVES[0]!;
+    const w0 = this.biome.waves[0]!;
     ctx.events.emit({
       type: 'wave_start',
       waveIndex: 0,
@@ -161,14 +167,19 @@ export class WaveDirector {
       elapsedSec: 0,
     });
 
-    // Calm opening pack of 6 slow Rot Zombies at comfortable 430-500u perimeter (~5s breathing room)
-    for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * Math.PI * 2 + ctx.rng.range(-0.18, 0.18);
+    // Calm opening pack around 430-500u perimeter (~5s breathing room)
+    const count = this.biome.openingPackCount;
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + ctx.rng.range(-0.18, 0.18);
       const dist = ctx.rng.range(430, 500);
       const sx = ctx.player.x + Math.cos(ang) * dist;
       const sy = ctx.player.y + Math.sin(ang) * dist;
       if (!isPositionBlocked(sx, sy, 18, ctx.map, true)) {
-        spawnEnemy(ctx, 'swarmer', sx, sy);
+        const enemyId =
+          this.biome.id === 'brimstone_sanctum' && i === count - 1
+            ? 'demon_cultist'
+            : this.biome.openingEnemyId;
+        spawnEnemy(ctx, enemyId, sx, sy);
       }
     }
   }
@@ -216,9 +227,9 @@ export class WaveDirector {
 
     // Spawn 1 Shrine Elite + 12 Swarmers around the courtyard perimeter
     const elitePos = this.findSafeRingPos(ctx, sx, sy, 230, 320);
-    const elite = spawnEnemy(ctx, 'charger', elitePos.x, elitePos.y, {
+    const elite = spawnEnemy(ctx, this.biome.shrineEliteId, elitePos.x, elitePos.y, {
       isElite: true,
-      eliteName: 'Shrine Enforcer',
+      eliteName: this.biome.shrineEliteName,
       hpMult: 4.5,
       dmgMult: 1.3,
     });
@@ -230,7 +241,7 @@ export class WaveDirector {
       const px = sx + Math.cos(ang) * dist;
       const py = sy + Math.sin(ang) * dist;
       if (!isPositionBlocked(px, py, 16, ctx.map, true)) {
-        spawnEnemy(ctx, 'swarmer', px, py);
+        spawnEnemy(ctx, this.biome.shrineSwarmerId, px, py);
       }
     }
   }
@@ -244,9 +255,10 @@ export class WaveDirector {
     const elapsed = ctx.elapsedSec;
 
     // 1. Advance active wave index cleanly
+    const waves = this.biome.waves;
     let targetWaveIdx = this.currentWaveIndex;
-    for (let i = LEVEL1_WAVES.length - 1; i >= 0; i--) {
-      if (elapsed >= LEVEL1_WAVES[i]!.startSec) {
+    for (let i = waves.length - 1; i >= 0; i--) {
+      if (elapsed >= waves[i]!.startSec) {
         targetWaveIdx = i;
         break;
       }
@@ -325,7 +337,7 @@ export class WaveDirector {
 
     // 5. Check scheduled Elite spawns across waves up to current
     for (let wi = 0; wi <= this.currentWaveIndex; wi++) {
-      const w = LEVEL1_WAVES[wi]!;
+      const w = waves[wi]!;
       if (!w.eliteSpawns) continue;
       for (let ei = 0; ei < w.eliteSpawns.length; ei++) {
         const es = w.eliteSpawns[ei]!;
@@ -354,10 +366,11 @@ export class WaveDirector {
     }
 
     // 6. Check scheduled Geometric Formations (0.9s telegraphed warnings)
-    for (let fi = 0; fi < LEVEL1_FORMATIONS.length; fi++) {
+    const formations = this.biome.formations;
+    for (let fi = 0; fi < formations.length; fi++) {
       const bit = 1 << fi;
       if ((this.triggeredFormationMask & bit) !== 0) continue;
-      const fmt = LEVEL1_FORMATIONS[fi]!;
+      const fmt = formations[fi]!;
       if (elapsed >= fmt.triggerSec) {
         this.triggeredFormationMask |= bit;
         this.scheduleFormation(ctx, fmt);
@@ -384,17 +397,13 @@ export class WaveDirector {
     }
   }
 
-  /** Debug helper: spawns `count` enemies safely around the player. */
-  spawnDebugEnemies(ctx: CombatContext, count: number, role?: EnemyRole): void {
-    const idForRole: Record<EnemyRole, string> = {
-      swarmer: 'swarmer',
-      charger: 'charger',
-      sniper: 'sniper',
-      shielder: 'shielder',
-      splitter: 'splitter',
-      boss: 'charger',
-    };
-    const enemyId = role ? idForRole[role] : 'swarmer';
+  /** Debug helper: spawns `count` enemies safely around the player using the active biome's roster. */
+  spawnDebugEnemies(ctx: CombatContext, count: number, role?: EnemyRole, explicitEnemyId?: string): void {
+    const enemyId = explicitEnemyId
+      ? explicitEnemyId
+      : role
+        ? this.biome.debugRoleMap[role]
+        : this.biome.openingEnemyId;
     for (let i = 0; i < count; i++) {
       const ang = ctx.rng.range(0, Math.PI * 2);
       const dist = ctx.rng.range(260, 780);

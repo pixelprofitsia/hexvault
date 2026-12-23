@@ -4,7 +4,11 @@ import type { SimEvent } from '@engine/EventBus';
 import { createEmptyTouchAimPreview, type TouchAimPreview } from '@input/types';
 import { createDefaultSettings, type VisualSettings } from '@sim/meta/SaveSchema';
 import type { BossPatternPhase, ISimWorld } from '@sim/types';
-import { createFrankensteinRig, type BossRig3D } from './BossModel3D';
+import {
+  createFrankensteinRig,
+  createInfernalSovereignRig,
+  type BossRig3D,
+} from './BossModel3D';
 import { EnemyInstanced3D } from './EnemyInstanced3D';
 import { GroundMap3D } from './GroundMap3D';
 import {
@@ -81,6 +85,7 @@ export class ThreeRenderer {
   private mountedKnightRig: WarhorseRig3D | null = null;
   private mountedArcherRig: WarhorseRig3D | null = null;
   private bossRig: BossRig3D | null = null;
+  private demonBossRig: BossRig3D | null = null;
 
   // Camera & animation state
   private viewWidth = 1280;
@@ -178,24 +183,27 @@ export class ThreeRenderer {
     this.enemies3d = new EnemyInstanced3D(scene, 600);
     this.vfx3d = new Vfx3D(scene);
 
-    // Pre-build all Hero, Mounted Warhorse & Lord Frankenstein rigs (zero runtime allocs!)
+    // Pre-build all Hero, Mounted Warhorse & Both Biome Boss rigs (zero runtime allocs!)
     this.knightRig = createKnightRig();
     this.archerRig = createArcherRig();
     this.mountedKnightRig = createWarhorseRig('knight');
     this.mountedArcherRig = createWarhorseRig('archer');
     this.bossRig = createFrankensteinRig();
+    this.demonBossRig = createInfernalSovereignRig();
 
     this.knightRig.root.visible = false;
     this.archerRig.root.visible = false;
     this.mountedKnightRig.root.visible = false;
     this.mountedArcherRig.root.visible = false;
     this.bossRig.root.visible = false;
+    this.demonBossRig.root.visible = false;
 
     scene.add(this.knightRig.root);
     scene.add(this.archerRig.root);
     scene.add(this.mountedKnightRig.root);
     scene.add(this.mountedArcherRig.root);
     scene.add(this.bossRig.root);
+    scene.add(this.demonBossRig.root);
 
     // Responsive ResizeObserver
     if (typeof ResizeObserver !== 'undefined') {
@@ -209,6 +217,18 @@ export class ThreeRenderer {
   setMap(map: LevelMapDef): void {
     this.currentMapId = map.id;
     this.groundMap?.setMap(map);
+
+    // Subtle biome-matched Spider-Verse atmospheric rim & clear color
+    const isBrimstone = map.biomeId === 'brimstone_sanctum';
+    const bgHex = isBrimstone ? 0x140b0c : 0x0c110f;
+    if (this.scene) {
+      this.scene.background = new THREE.Color(bgHex);
+    }
+    this.renderer?.setClearColor(bgHex, 1);
+    if (this.rimLight) {
+      this.rimLight.color.setHex(isBrimstone ? 0xff6a2b : 0x38bdf8);
+      this.rimLight.intensity = isBrimstone ? 0.58 : 0.45;
+    }
   }
 
   resetRunVisuals(wx: number, wy: number): void {
@@ -223,6 +243,7 @@ export class ThreeRenderer {
     this.enemies3d?.reset();
     this.vfx3d?.reset();
     if (this.bossRig) this.bossRig.root.visible = false;
+    if (this.demonBossRig) this.demonBossRig.root.visible = false;
     this.applyCameraTransform(this.camX, this.camZ);
   }
 
@@ -397,6 +418,7 @@ export class ThreeRenderer {
     this.mountedKnightRig?.dispose();
     this.mountedArcherRig?.dispose();
     this.bossRig?.dispose();
+    this.demonBossRig?.dispose();
 
     this.groundMap = null;
     this.enemies3d = null;
@@ -406,6 +428,7 @@ export class ThreeRenderer {
     this.mountedKnightRig = null;
     this.mountedArcherRig = null;
     this.bossRig = null;
+    this.demonBossRig = null;
 
     if (this.renderer) {
       const canvas = this.renderer.domElement;
@@ -575,11 +598,14 @@ export class ThreeRenderer {
 
   private updateBossRig(world: ISimWorld, alpha: number, dt: number): void {
     const boss = world.boss;
-    const rig = this.bossRig;
-    if (!rig) return;
+    const isDemonBoss = boss.defId === 'boss_infernal_sovereign';
+    const activeRig = isDemonBoss ? this.demonBossRig : this.bossRig;
+    const inactiveRig = isDemonBoss ? this.bossRig : this.demonBossRig;
+    if (inactiveRig) inactiveRig.root.visible = false;
+    if (!activeRig) return;
 
     if (!boss.active) {
-      rig.root.visible = false;
+      activeRig.root.visible = false;
       return;
     }
 
@@ -601,10 +627,10 @@ export class ThreeRenderer {
     }
     this.bossYaw += shortestAngleDiff(this.bossYaw, targetYaw) * (1 - Math.exp(-10 * dt));
 
-    rig.root.visible = true;
-    rig.root.position.set(bx, 0, bz);
-    rig.root.rotation.y = this.bossYaw;
-    rig.update({
+    activeRig.root.visible = true;
+    activeRig.root.position.set(bx, 0, bz);
+    activeRig.root.rotation.y = this.bossYaw;
+    activeRig.update({
       state: mapBossState(boss.patternState),
       phase: boss.phase,
       speedRatio: Math.min(1.5, moveLen / Math.max(0.01, 1.2)),

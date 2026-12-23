@@ -1,4 +1,4 @@
-import type { BuildTag, CampStationKind, EnemyRole, GearSlot } from '@data/schemas';
+import type { BuildTag, CampStationKind, EnemyRole, GearSlot, RaidBiomeId } from '@data/schemas';
 import { getTraitCategoryRanks } from '@data/traits';
 import type { LoopMetrics } from '@engine/GameLoop';
 import type { InputDeviceType } from '@input/types';
@@ -75,6 +75,8 @@ export interface UiBossSnapshot {
 
 export interface UiSnapshot {
   phase: RunPhase;
+  biomeId: RaidBiomeId;
+  biomeName: string;
   elapsedSec: number;
   waveIndex: number;
   waveNumber: number;
@@ -99,10 +101,11 @@ export interface UiSnapshot {
 
 export type UiIntent =
   | { type: 'select_class'; classId: string }
+  | { type: 'select_biome'; biomeId: RaidBiomeId }
   | { type: 'equip_gear'; gearId: string }
   | { type: 'upgrade_gear'; gearId: string }
   | { type: 'craft_blueprint'; gearId: string }
-  | { type: 'deploy_run'; seed?: number }
+  | { type: 'deploy_run'; seed?: number; biomeId?: RaidBiomeId }
   | { type: 'pick_draft'; optionId: string }
   | { type: 'reroll_draft' }
   | { type: 'banish_draft'; optionId: string }
@@ -146,6 +149,11 @@ function createInitialSnapshot(initialSave: SaveState = createDefaultSave()): Ui
 
   return {
     phase: 'hub',
+    biomeId: initialSave.selectedBiomeId,
+    biomeName:
+      initialSave.selectedBiomeId === 'brimstone_sanctum'
+        ? 'Brimstone Sanctum'
+        : 'Ashwood Citadel',
     elapsedSec: 0,
     waveIndex: 0,
     waveNumber: 1,
@@ -236,6 +244,7 @@ function cloneSave(save: Readonly<SaveState>): SaveState {
     unlockedBlueprints: [...save.unlockedBlueprints],
     ownedGear,
     selectedClassId: save.selectedClassId,
+    selectedBiomeId: save.selectedBiomeId,
     equippedGear: { ...save.equippedGear },
     deedsCompleted: [...save.deedsCompleted],
     bestRunStats: { ...save.bestRunStats },
@@ -260,6 +269,7 @@ export class UiBridge {
   private lastBossActive = false;
   private lastExtractionOpen = false;
   private lastCampStation: CampStationKind | null = null;
+  private lastBiomeId: RaidBiomeId = 'ashwood_citadel';
   private lastAutoAimLocked = true;
   private lastAutoAttackEnabled = true;
   private lastDebugOpen = false;
@@ -312,9 +322,14 @@ export class UiBridge {
     const deviceType = extras.deviceType ?? this.snapshot.deviceType;
     const debugOpen = extras.debugOpen ?? this.snapshot.debugOpen;
 
+    const activeBiomeId: RaidBiomeId = world.map.isCamp
+      ? world.save.selectedBiomeId
+      : (world.map.biomeId ?? world.save.selectedBiomeId);
+
     const structuralChange =
       force ||
       world.phase !== this.lastPhase ||
+      activeBiomeId !== this.lastBiomeId ||
       world.draftOptions.length !== this.lastDraftCount ||
       world.waveIndex !== this.lastWaveIndex ||
       world.player.level !== this.lastLevel ||
@@ -343,6 +358,7 @@ export class UiBridge {
     this.lastBossActive = world.boss.active;
     this.lastExtractionOpen = world.extractionOpen;
     this.lastCampStation = world.activeCampStation;
+    this.lastBiomeId = activeBiomeId;
     this.lastAutoAimLocked = world.player.autoAimLocked;
     this.lastAutoAttackEnabled = world.player.autoAttackEnabled;
     this.lastDebugOpen = debugOpen;
@@ -370,6 +386,9 @@ export class UiBridge {
 
     this.snapshot = {
       phase: world.phase,
+      biomeId: activeBiomeId,
+      biomeName:
+        activeBiomeId === 'brimstone_sanctum' ? 'Brimstone Sanctum' : 'Ashwood Citadel',
       elapsedSec: world.elapsedSec,
       waveIndex: world.waveIndex,
       waveNumber: world.waveIndex + 1,

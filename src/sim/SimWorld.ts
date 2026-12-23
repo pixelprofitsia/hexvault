@@ -5,9 +5,11 @@ import {
   getClassDef,
   getEnemyDef,
   getGearDef,
+  getRaidBiome,
+  isValidBiomeId,
   LEVEL1_MAP,
 } from '@data/index';
-import type { CampStationKind, EnemyRole, LevelMapDef } from '@data/schemas';
+import type { CampStationKind, EnemyRole, LevelMapDef, RaidBiomeId } from '@data/schemas';
 import { EventBus, type LootDropKind } from '@engine/EventBus';
 import { SeededRng } from '@engine/Rng';
 import { createEmptyInputFrame, type InputFrame } from '@input/types';
@@ -435,13 +437,19 @@ export class SimWorld implements ISimWorld {
   // Run Lifecycle
   // =========================================================================
 
-  startRun(seed?: number): void {
+  startRun(seed?: number, biomeId?: RaidBiomeId): void {
     const runSeed =
       seed !== undefined ? seed >>> 0 : (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     this.rng.setState(runSeed);
 
-    this._map = LEVEL1_MAP;
-    this.ctx.map = LEVEL1_MAP;
+    const biome = getRaidBiome(biomeId ?? this._save.selectedBiomeId);
+    if (biomeId && isValidBiomeId(biomeId) && this._save.selectedBiomeId !== biomeId) {
+      this._save.selectedBiomeId = biomeId;
+      this.notifySaveChanged();
+    }
+
+    this._map = biome.map;
+    this.ctx.map = biome.map;
     this._activeCampStation = null;
     this._campGateProgress = 0;
 
@@ -452,6 +460,7 @@ export class SimWorld implements ISimWorld {
     this.activeSpellSystem.reset();
     this.autoWeaponSystem.reset();
     this.enemyAISystem.reset();
+    this.waveDirector.configureForBiome(biome);
     this.waveDirector.reset();
     this.bossSystem.reset();
 
@@ -731,6 +740,23 @@ export class SimWorld implements ISimWorld {
     return ok;
   }
 
+  selectBiome(biomeId: string): boolean {
+    if (!isValidBiomeId(biomeId)) return false;
+    if (this._save.selectedBiomeId === biomeId) return true;
+    this._save.selectedBiomeId = biomeId;
+    const biome = getRaidBiome(biomeId);
+    this.events.emit({
+      type: 'callout',
+      x: this._player.x,
+      y: this._player.y - 42,
+      text: `RAID: ${biome.name.toUpperCase()}`,
+      color: biome.accentColor,
+      scale: 1.15,
+    });
+    this.notifySaveChanged();
+    return true;
+  }
+
   equipGear(gearId: string): boolean {
     const ok = applyEquipGear(this._save, gearId);
     if (ok) {
@@ -773,9 +799,14 @@ export class SimWorld implements ISimWorld {
   // Debug Sandbox Controls
   // =========================================================================
 
-  debugSpawnEnemies(count: number, role?: EnemyRole): void {
+  debugSpawnEnemies(count: number, role?: EnemyRole, explicitEnemyId?: string): void {
     if (this._phase !== 'running') return;
-    this.waveDirector.spawnDebugEnemies(this.ctx, Math.max(1, Math.min(2000, count)), role);
+    this.waveDirector.spawnDebugEnemies(
+      this.ctx,
+      Math.max(1, Math.min(2000, count)),
+      role,
+      explicitEnemyId,
+    );
     this.syncMetrics(this._metrics.simTickMs);
   }
 

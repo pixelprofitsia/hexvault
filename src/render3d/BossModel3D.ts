@@ -823,3 +823,547 @@ export function createFrankensteinRig(): BossRig3D {
     },
   };
 }
+
+// =============================================================================
+// 3D ARCH-DEMON MALAKOR — INFERNAL SOVEREIGN (~114u Towering Wingless Mage Boss)
+// Matches assets/blender-refs-lowpoly/sheets/18_infernal_sovereign_lowpoly.jpg
+// and 19_demon_weapons_lowpoly.jpg (Molten Rune Scepter).
+// =============================================================================
+
+const MALAKOR_PAL = {
+  obsidian: 0x201d26,
+  obsidianMid: 0x35313e,
+  bronze: 0x7d6146,
+  bronzeBright: 0xa6835c,
+  crimsonRobe: 0x6b1e29,
+  ashFace: 0x4b4c57,
+  hornBlack: 0x16141b,
+  lavaOrange: 0xff5e00,
+  lavaGold: 0xffc83d,
+  hellCrimson: 0xff2244,
+} as const;
+
+function buildMoltenRuneScepter(): {
+  scepterGroup: THREE.Group;
+  orbMesh: THREE.Mesh;
+  orbMat: THREE.MeshToonMaterial;
+} {
+  const scepterGroup = new THREE.Group();
+  const parts: ColoredPart[] = [
+    // Pointed obsidian butt spike
+    {
+      geometry: new THREE.ConeGeometry(2.8, 9.0, 5),
+      color: MALAKOR_PAL.obsidianMid,
+      matrix: composePartMatrix(0, -19.5, 0, Math.PI, 0, 0),
+    },
+    // Towering gothic obsidian & bronze staff shaft
+    {
+      geometry: new THREE.CylinderGeometry(2.1, 2.3, 66.0, 7),
+      color: MALAKOR_PAL.obsidian,
+      matrix: composePartMatrix(0, 17.0, 0),
+    },
+    // Bronze grip rings
+    {
+      geometry: new THREE.CylinderGeometry(2.8, 2.8, 3.2, 7),
+      color: MALAKOR_PAL.bronze,
+      matrix: composePartMatrix(0, 2.0, 0),
+    },
+    {
+      geometry: new THREE.CylinderGeometry(2.8, 2.8, 3.2, 7),
+      color: MALAKOR_PAL.bronze,
+      matrix: composePartMatrix(0, 24.0, 0),
+    },
+    {
+      geometry: new THREE.BoxGeometry(6.8, 7.2, 6.8),
+      color: MALAKOR_PAL.bronze,
+      matrix: composePartMatrix(0, 51.0, 0),
+    },
+    // Sweeping twin horned obsidian crescent blades cradling the sun-lava orb!
+    {
+      geometry: new THREE.BoxGeometry(3.8, 20.0, 4.4),
+      color: MALAKOR_PAL.obsidianMid,
+      matrix: composePartMatrix(-8.8, 62.0, 0, 0, 0, 0.36),
+    },
+    {
+      geometry: new THREE.BoxGeometry(3.8, 20.0, 4.4),
+      color: MALAKOR_PAL.obsidianMid,
+      matrix: composePartMatrix(8.8, 62.0, 0, 0, 0, -0.36),
+    },
+    {
+      geometry: new THREE.ConeGeometry(2.6, 13.0, 4),
+      color: MALAKOR_PAL.bronzeBright,
+      matrix: composePartMatrix(-10.5, 76.0, 0, 0, 0, -0.18),
+    },
+    {
+      geometry: new THREE.ConeGeometry(2.6, 13.0, 4),
+      color: MALAKOR_PAL.bronzeBright,
+      matrix: composePartMatrix(10.5, 76.0, 0, 0, 0, 0.18),
+    },
+  ];
+  scepterGroup.add(buildMergedPartMesh(parts, 1.06));
+
+  const orbMat = createToonMaterial(MALAKOR_PAL.lavaOrange, {
+    emissive: MALAKOR_PAL.lavaOrange,
+    emissiveIntensity: 2.2,
+  });
+  const orbMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(6.6, 0), orbMat);
+  orbMesh.position.set(0, 64.5, 0);
+  orbMesh.userData.noFlash = true;
+  scepterGroup.add(orbMesh);
+
+  return { scepterGroup, orbMesh, orbMat };
+}
+
+/**
+ * Creates the articulated 3D ARCH-DEMON MALAKOR (Infernal Sovereign, ~114u tall, facing +Z, boots y = 0).
+ * Wingless Huge Demon Mage Boss: triple-branching obsidian crown horns, blazing furnace core,
+ * upswept lava-veined horned pauldrons, crimson war-skirt, and colossal Molten Rune Scepter!
+ */
+export function createInfernalSovereignRig(): BossRig3D {
+  const root = new THREE.Group();
+  root.name = 'BossInfernalSovereign3D';
+
+  root.add(createContactShadow(34, 30));
+
+  const body = new THREE.Group();
+  root.add(body);
+
+  // Armored gothic legs & pointed bronze-trimmed sabatons at y = 0
+  const buildDemonLeg = (sideSign: 1 | -1): THREE.Group => {
+    const leg = new THREE.Group();
+    leg.position.set(sideSign * 11.4, 42.0, 0);
+    const parts: ColoredPart[] = [
+      {
+        geometry: new THREE.CylinderGeometry(7.0, 6.0, 19.0, 7),
+        color: MALAKOR_PAL.obsidian,
+        matrix: composePartMatrix(0, -9.0, 0),
+      },
+      {
+        geometry: new THREE.BoxGeometry(9.6, 8.6, 8.2),
+        color: MALAKOR_PAL.bronze,
+        matrix: composePartMatrix(0, -18.5, 3.8),
+      },
+      {
+        geometry: new THREE.CylinderGeometry(6.2, 5.4, 15.5, 7),
+        color: MALAKOR_PAL.obsidianMid,
+        matrix: composePartMatrix(0, -27.5, 0),
+      },
+      {
+        geometry: new THREE.BoxGeometry(11.4, 8.8, 19.5),
+        color: MALAKOR_PAL.obsidian,
+        matrix: composePartMatrix(0, -37.6, 3.6),
+      },
+      {
+        geometry: new THREE.ConeGeometry(5.6, 9.0, 4),
+        color: MALAKOR_PAL.bronze,
+        matrix: composePartMatrix(0, -38.8, 14.2, Math.PI * 0.5, 0, 0),
+      },
+    ];
+    leg.add(buildMergedPartMesh(parts, 1.06));
+    return leg;
+  };
+
+  const leftLeg = buildDemonLeg(1);
+  const rightLeg = buildDemonLeg(-1);
+  body.add(leftLeg, rightLeg);
+
+  // Sculpted obsidian & bronze-ribbed torso (pivot y = 42.0)
+  const torso = new THREE.Group();
+  torso.position.set(0, 42.0, 0);
+  body.add(torso);
+
+  const torsoParts: ColoredPart[] = [
+    // Regal bronze diamond belt & obsidian hip plate
+    {
+      geometry: new THREE.BoxGeometry(28.0, 10.0, 17.5),
+      color: MALAKOR_PAL.obsidian,
+      matrix: composePartMatrix(0, 4.5, 0),
+    },
+    {
+      geometry: new THREE.OctahedronGeometry(5.6, 0),
+      color: MALAKOR_PAL.bronzeBright,
+      matrix: composePartMatrix(0, 8.2, 9.8, 0, 0, 0, 0.9, 1.25, 0.55),
+    },
+    // Obsidian armored torso cuirass
+    {
+      geometry: new THREE.BoxGeometry(30.0, 34.0, 19.0),
+      color: MALAKOR_PAL.obsidian,
+      matrix: composePartMatrix(0, 26.5, 0.6),
+    },
+    // Bronze skeletal ribcage armor bars framing chest furnace core
+    {
+      geometry: new THREE.BoxGeometry(24.0, 2.6, 3.0),
+      color: MALAKOR_PAL.bronze,
+      matrix: composePartMatrix(0, 33.5, 10.6, 0, 0, 0.08),
+    },
+    {
+      geometry: new THREE.BoxGeometry(22.0, 2.6, 3.0),
+      color: MALAKOR_PAL.bronze,
+      matrix: composePartMatrix(0, 27.5, 10.8),
+    },
+    {
+      geometry: new THREE.BoxGeometry(19.0, 2.6, 3.0),
+      color: MALAKOR_PAL.bronze,
+      matrix: composePartMatrix(0, 21.5, 10.6),
+    },
+    // High spiked gothic collar behind head with crimson inner lining
+    {
+      geometry: new THREE.BoxGeometry(26.0, 16.0, 4.0),
+      color: MALAKOR_PAL.obsidianMid,
+      matrix: composePartMatrix(0, 48.0, -9.8, -0.25, 0, 0),
+    },
+    {
+      geometry: new THREE.BoxGeometry(22.5, 14.0, 2.2),
+      color: MALAKOR_PAL.crimsonRobe,
+      matrix: composePartMatrix(0, 47.6, -7.8, -0.25, 0, 0),
+    },
+    // Dramatic upswept horned obsidian shoulder pauldrons with lava rune cracks!
+    {
+      geometry: new THREE.BoxGeometry(19.0, 7.6, 20.0),
+      color: MALAKOR_PAL.obsidianMid,
+      matrix: composePartMatrix(22.5, 42.5, 0, 0, 0, 0.28),
+    },
+    {
+      geometry: new THREE.BoxGeometry(19.0, 7.6, 20.0),
+      color: MALAKOR_PAL.obsidianMid,
+      matrix: composePartMatrix(-22.5, 42.5, 0, 0, 0, -0.28),
+    },
+    {
+      geometry: new THREE.BoxGeometry(15.0, 2.0, 21.2),
+      color: MALAKOR_PAL.lavaOrange,
+      matrix: composePartMatrix(22.5, 43.2, 0, 0, 0, 0.28),
+    },
+    {
+      geometry: new THREE.BoxGeometry(15.0, 2.0, 21.2),
+      color: MALAKOR_PAL.lavaOrange,
+      matrix: composePartMatrix(-22.5, 43.2, 0, 0, 0, -0.28),
+    },
+    // Towering upswept pauldron horn blades
+    {
+      geometry: new THREE.ConeGeometry(3.4, 15.5, 4),
+      color: MALAKOR_PAL.bronzeBright,
+      matrix: composePartMatrix(31.2, 51.5, 0, 0, 0, -0.35),
+    },
+    {
+      geometry: new THREE.ConeGeometry(3.4, 15.5, 4),
+      color: MALAKOR_PAL.bronzeBright,
+      matrix: composePartMatrix(-31.2, 51.5, 0, 0, 0, 0.35),
+    },
+  ];
+  torso.add(buildMergedPartMesh(torsoParts, 1.05));
+
+  // Articulated layered crimson-lined ceremonial war-skirt panels
+  const buildSkirtPanel = (w: number, h: number, x: number, z: number, ry: number): THREE.Group => {
+    const panel = new THREE.Group();
+    panel.position.set(x, 6.0, z);
+    panel.rotation.y = ry;
+    const parts: ColoredPart[] = [
+      {
+        geometry: new THREE.BoxGeometry(w, h, 2.6),
+        color: MALAKOR_PAL.obsidian,
+        matrix: composePartMatrix(0, -h * 0.5, 0),
+      },
+      {
+        geometry: new THREE.BoxGeometry(w * 0.85, h * 0.92, 1.6),
+        color: MALAKOR_PAL.crimsonRobe,
+        matrix: composePartMatrix(0, -h * 0.48, 1.1),
+      },
+      {
+        geometry: new THREE.ConeGeometry(w * 0.3, 8.0, 4),
+        color: MALAKOR_PAL.obsidian,
+        matrix: composePartMatrix(0, -h - 3.2, 0, Math.PI, 0, 0),
+      },
+    ];
+    panel.add(buildMergedPartMesh(parts, 1.06));
+    return panel;
+  };
+  const skirtBack = buildSkirtPanel(28.0, 32.0, 0, -10.2, 0);
+  const skirtLeft = buildSkirtPanel(15.5, 30.0, 14.8, -1.5, Math.PI * 0.42);
+  const skirtRight = buildSkirtPanel(15.5, 30.0, -14.8, -1.5, -Math.PI * 0.42);
+  const skirtFrontTabard = buildSkirtPanel(11.0, 28.0, 0, 10.0, 0);
+  torso.add(skirtBack, skirtLeft, skirtRight, skirtFrontTabard);
+
+  // Blazing Volcanic Chest Furnace Crystal Core
+  const furnaceMat = createToonMaterial(MALAKOR_PAL.lavaOrange, {
+    emissive: MALAKOR_PAL.lavaOrange,
+    emissiveIntensity: 2.4,
+  });
+  const furnaceCore = new THREE.Mesh(new THREE.OctahedronGeometry(6.0, 0), furnaceMat);
+  furnaceCore.position.set(0, 29.0, 12.2);
+  furnaceCore.scale.set(0.92, 1.4, 0.72);
+  furnaceCore.userData.noFlash = true;
+  torso.add(furnaceCore);
+
+  // Regal Demonic Head + Iconic Triple-Branching Obsidian Horn Crown (top ~114u!)
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 45.0, 2.2);
+  torso.add(headPivot);
+
+  const headParts: ColoredPart[] = [
+    {
+      geometry: new THREE.CylinderGeometry(6.4, 7.6, 8.0, 7),
+      color: MALAKOR_PAL.ashFace,
+      matrix: composePartMatrix(0, 3.0, -0.4),
+    },
+    {
+      geometry: new THREE.BoxGeometry(14.0, 16.0, 14.5),
+      color: MALAKOR_PAL.ashFace,
+      matrix: composePartMatrix(0, 13.5, 0.8),
+    },
+    // Sharp obsidian brow & cheek armor ridge
+    {
+      geometry: new THREE.BoxGeometry(15.4, 4.4, 15.2),
+      color: MALAKOR_PAL.obsidian,
+      matrix: composePartMatrix(0, 18.2, 0.6),
+    },
+    // TRIPLE-BRANCHING OBSIDIAN CROWN HORNS reaching y = 27 -> world ~114u!
+    // Center crown horns
+    {
+      geometry: new THREE.ConeGeometry(2.5, 16.0, 5),
+      color: MALAKOR_PAL.hornBlack,
+      matrix: composePartMatrix(-4.6, 26.2, 0.5, -0.14, 0, 0.18),
+    },
+    {
+      geometry: new THREE.ConeGeometry(2.5, 16.0, 5),
+      color: MALAKOR_PAL.hornBlack,
+      matrix: composePartMatrix(4.6, 26.2, 0.5, -0.14, 0, -0.18),
+    },
+    // Outer sweeping regal demon horns
+    {
+      geometry: new THREE.ConeGeometry(2.8, 19.5, 5),
+      color: MALAKOR_PAL.obsidianMid,
+      matrix: composePartMatrix(-11.2, 24.5, -0.6, -0.22, 0, 0.58),
+    },
+    {
+      geometry: new THREE.ConeGeometry(2.8, 19.5, 5),
+      color: MALAKOR_PAL.obsidianMid,
+      matrix: composePartMatrix(11.2, 24.5, -0.6, -0.22, 0, -0.58),
+    },
+    // Lower side horn prongs
+    {
+      geometry: new THREE.ConeGeometry(2.0, 11.5, 4),
+      color: MALAKOR_PAL.bronze,
+      matrix: composePartMatrix(-13.6, 17.8, 1.2, 0.1, 0, 0.95),
+    },
+    {
+      geometry: new THREE.ConeGeometry(2.0, 11.5, 4),
+      color: MALAKOR_PAL.bronze,
+      matrix: composePartMatrix(13.6, 17.8, 1.2, 0.1, 0, -0.95),
+    },
+  ];
+  headPivot.add(buildMergedPartMesh(headParts, 1.06));
+
+  // Blazing molten-gold Arch-Demon eyes
+  const eyeMat = createToonMaterial(MALAKOR_PAL.lavaGold, {
+    emissive: MALAKOR_PAL.lavaOrange,
+    emissiveIntensity: 3.0,
+  });
+  const eyeGeom = new THREE.BoxGeometry(3.2, 1.9, 1.6);
+  const eyeLeft = new THREE.Mesh(eyeGeom, eyeMat);
+  eyeLeft.position.set(3.4, 14.0, 8.2);
+  eyeLeft.rotation.z = -0.2;
+  eyeLeft.userData.noFlash = true;
+  const eyeRight = new THREE.Mesh(eyeGeom, eyeMat);
+  eyeRight.position.set(-3.4, 14.0, 8.2);
+  eyeRight.rotation.z = 0.2;
+  eyeRight.userData.noFlash = true;
+  headPivot.add(eyeLeft, eyeRight);
+
+  // Armored Arms with glowing forearm rune seams
+  const buildDemonArm = (sideSign: 1 | -1): THREE.Group => {
+    const armPivot = new THREE.Group();
+    armPivot.position.set(sideSign * 22.5, 36.5, 1.0);
+    const parts: ColoredPart[] = [
+      {
+        geometry: new THREE.CylinderGeometry(5.8, 5.0, 18.0, 7),
+        color: MALAKOR_PAL.obsidian,
+        matrix: composePartMatrix(0, -8.5, 0),
+      },
+      {
+        geometry: new THREE.BoxGeometry(7.2, 17.0, 7.6),
+        color: MALAKOR_PAL.obsidianMid,
+        matrix: composePartMatrix(0, -24.0, 2.0, -0.22, 0, 0),
+      },
+      // Glowing forearm magma rune line
+      {
+        geometry: new THREE.BoxGeometry(1.6, 12.0, 1.8),
+        color: MALAKOR_PAL.lavaOrange,
+        matrix: composePartMatrix(sideSign * 3.8, -24.0, 3.6, -0.22, 0, 0),
+      },
+      // Armored clawed gauntlet
+      {
+        geometry: new THREE.BoxGeometry(8.8, 9.2, 9.6),
+        color: MALAKOR_PAL.hornBlack,
+        matrix: composePartMatrix(0, -36.2, 5.2),
+      },
+    ];
+    armPivot.add(buildMergedPartMesh(parts, 1.06));
+    return armPivot;
+  };
+
+  const leftArmPivot = buildDemonArm(1);
+  const rightArmPivot = buildDemonArm(-1);
+  torso.add(leftArmPivot, rightArmPivot);
+
+  // Floating casting flame orb in left palm
+  const palmOrbMat = createToonMaterial(MALAKOR_PAL.lavaGold, {
+    emissive: MALAKOR_PAL.lavaOrange,
+    emissiveIntensity: 2.2,
+  });
+  const palmOrb = new THREE.Mesh(new THREE.OctahedronGeometry(4.2, 0), palmOrbMat);
+  palmOrb.position.set(0, -37.0, 11.2);
+  palmOrb.userData.noFlash = true;
+  leftArmPivot.add(palmOrb);
+
+  // Colossal Horned Molten Rune Scepter in right hand
+  const { scepterGroup, orbMesh, orbMat } = buildMoltenRuneScepter();
+  scepterGroup.position.set(-1.0, -36.0, 6.5);
+  scepterGroup.rotation.set(1.06, 0, 0.12);
+  rightArmPivot.add(scepterGroup);
+
+  // Phase 2 Orbiting Hellfire Arcs (Cataclysm Aura)
+  const phase2HellfireGroup = new THREE.Group();
+  phase2HellfireGroup.position.set(0, 34.0, 0);
+  phase2HellfireGroup.visible = false;
+  torso.add(phase2HellfireGroup);
+
+  const ringMat = createToonMaterial(MALAKOR_PAL.lavaOrange, {
+    emissive: MALAKOR_PAL.lavaOrange,
+    emissiveIntensity: 2.6,
+  });
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(32.0, 1.4, 5, 16), ringMat);
+  ring1.rotation.x = Math.PI * 0.44;
+  ring1.userData.noFlash = true;
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(27.0, 1.2, 5, 16), ringMat);
+  ring2.rotation.set(Math.PI * 0.56, 0.4, 0.5);
+  ring2.userData.noFlash = true;
+  phase2HellfireGroup.add(ring1, ring2);
+
+  const flash = createRigFlashController(root);
+
+  let curTorsoX = 0.06;
+  let curTorsoY = 0;
+  let curRightArmX = -0.5;
+  let curRightArmZ = -0.14;
+  let curLeftArmX = -0.55;
+  let curLeftArmZ = 0.22;
+  let curScepterX = 1.06;
+
+  return {
+    root,
+    update(opts): void {
+      flash.setFlash(opts.hitFlash);
+
+      const t = opts.elapsedSec;
+      const sp = Math.min(1, Math.max(0, opts.speedRatio));
+      const isP2 = opts.phase === 2;
+      const strideRate = isP2 ? 7.2 : 5.4;
+      const stride = Math.sin(t * strideRate) * sp;
+      const strideCos = Math.cos(t * strideRate) * sp;
+      const breath = Math.sin(t * (isP2 ? 4.6 : 2.6));
+
+      let tgtTorsoX = 0.06 + breath * 0.03;
+      let tgtTorsoY = stride * 0.1;
+      let tgtRightArmX = -0.52 + stride * 0.32;
+      let tgtRightArmZ = -0.14;
+      let tgtLeftArmX = -0.58 - stride * 0.3;
+      let tgtLeftArmZ = 0.24;
+      let tgtScepterX = 1.06;
+      let shakeX = 0;
+
+      if (opts.state === 'windup') {
+        tgtTorsoX = -0.22;
+        tgtTorsoY = -0.32;
+        tgtRightArmX = -2.55; // Molten Scepter hoisted high for spell/cleave telegraph!
+        tgtRightArmZ = -0.3;
+        tgtLeftArmX = -1.75; // Left casting claw raised channeling hellfire!
+        tgtLeftArmZ = 0.55;
+        tgtScepterX = 0.55;
+        shakeX = Math.sin(t * 46.0) * 1.0;
+      } else if (opts.state === 'active') {
+        tgtTorsoX = 0.34;
+        tgtTorsoY = 0.42;
+        tgtRightArmX = -0.24;
+        tgtRightArmZ = 0.22;
+        tgtLeftArmX = -0.85;
+        tgtLeftArmZ = 0.45;
+        tgtScepterX = 1.62;
+      } else if (opts.state === 'recover') {
+        tgtTorsoX = 0.18 + breath * 0.04;
+        tgtTorsoY = 0.12;
+        tgtRightArmX = -0.22;
+        tgtRightArmZ = -0.08;
+        tgtLeftArmX = -0.28;
+        tgtLeftArmZ = 0.16;
+        tgtScepterX = 1.4;
+      }
+
+      const k = opts.state === 'active' ? 0.38 : 0.22;
+      curTorsoX += (tgtTorsoX - curTorsoX) * k;
+      curTorsoY += (tgtTorsoY - curTorsoY) * k;
+      curRightArmX += (tgtRightArmX - curRightArmX) * k;
+      curRightArmZ += (tgtRightArmZ - curRightArmZ) * k;
+      curLeftArmX += (tgtLeftArmX - curLeftArmX) * k;
+      curLeftArmZ += (tgtLeftArmZ - curLeftArmZ) * k;
+      curScepterX += (tgtScepterX - curScepterX) * k;
+
+      const moveScale = opts.state === 'chase' ? sp : 0.14;
+      body.position.x = shakeX;
+      body.position.y = Math.abs(strideCos) * 2.8 * moveScale;
+
+      torso.rotation.x = curTorsoX;
+      torso.rotation.y = curTorsoY;
+      torso.rotation.z = stride * 0.07 * moveScale;
+
+      leftLeg.rotation.x = -stride * 0.48 * moveScale;
+      rightLeg.rotation.x = stride * 0.48 * moveScale;
+
+      headPivot.rotation.y = -curTorsoY * 0.6;
+      headPivot.rotation.x = opts.state === 'windup' ? -0.2 : -curTorsoX * 0.4;
+
+      rightArmPivot.rotation.x = curRightArmX;
+      rightArmPivot.rotation.z = curRightArmZ;
+      scepterGroup.rotation.x = curScepterX;
+
+      leftArmPivot.rotation.x = curLeftArmX;
+      leftArmPivot.rotation.z = curLeftArmZ;
+
+      const flare = 0.14 + moveScale * 0.22 + (opts.state === 'active' ? 0.32 : 0);
+      skirtBack.rotation.x = flare + Math.sin(t * 5.6) * 0.1;
+      skirtFrontTabard.rotation.x = -flare * 0.45;
+      skirtLeft.rotation.z = -flare * 0.55;
+      skirtRight.rotation.z = flare * 0.55;
+
+      const windupBoost = opts.state === 'windup' || opts.state === 'active' ? 1.5 : 0;
+      const pulse = 0.5 + 0.5 * Math.sin(t * (isP2 ? 13.0 : 5.8));
+
+      furnaceCore.rotation.y = t * (isP2 ? 3.6 : 1.4);
+      const coreScale = (isP2 ? 1.2 : 1.0) + pulse * 0.18;
+      furnaceCore.scale.set(0.92 * coreScale, 1.4 * coreScale, 0.72 * coreScale);
+      furnaceMat.emissive.setHex(isP2 ? MALAKOR_PAL.lavaGold : MALAKOR_PAL.lavaOrange);
+      furnaceMat.emissiveIntensity = (isP2 ? 3.1 : 1.8) + pulse * 1.1 + windupBoost;
+
+      orbMesh.rotation.y = t * 2.8;
+      orbMesh.rotation.x = t * 1.9;
+      orbMesh.scale.setScalar(1.0 + pulse * 0.14 + (opts.state === 'windup' ? 0.28 : 0));
+      orbMat.emissive.setHex(isP2 ? MALAKOR_PAL.lavaGold : MALAKOR_PAL.lavaOrange);
+      orbMat.emissiveIntensity = (isP2 ? 3.2 : 2.0) + windupBoost * 1.4;
+
+      palmOrb.rotation.y = -t * 3.8;
+      palmOrb.scale.setScalar(opts.state === 'windup' ? 1.55 : isP2 ? 1.2 : 0.9);
+      palmOrbMat.emissiveIntensity = (isP2 ? 3.0 : 1.8) + windupBoost * 1.5;
+
+      eyeMat.emissiveIntensity = (isP2 ? 3.8 : 2.6) + windupBoost * 0.8;
+
+      phase2HellfireGroup.visible = isP2;
+      if (isP2) {
+        phase2HellfireGroup.rotation.y = t * 3.2;
+        ring1.rotation.z = t * 2.2;
+        ring2.rotation.x = Math.PI * 0.56 + Math.sin(t * 3.5) * 0.25;
+      }
+    },
+    dispose(): void {
+      disposeObject3DTree(root);
+    },
+  };
+}

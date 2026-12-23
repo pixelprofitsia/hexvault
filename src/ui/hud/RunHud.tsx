@@ -56,26 +56,31 @@ const BOSS_SPAWN_SEC = 600;
 type ObjectiveTone = 'slay' | 'prep' | 'extract' | 'boss' | 'win';
 
 function computeLiveObjective(snapshot: UiSnapshot): { text: string; tone: ObjectiveTone } {
-  const { bossDefeated, boss, extractionOpen, elapsedSec, player } = snapshot;
+  const { bossDefeated, boss, extractionOpen, elapsedSec, player, biomeId } = snapshot;
+  const isBrimstone = biomeId === 'brimstone_sanctum';
+  const bossTitle = (boss.name || (isBrimstone ? 'MALAKOR' : 'FRANKENSTEIN')).toUpperCase();
 
   if (bossDefeated) {
     return { text: '👑 ENTER CENTER PORTAL TO WIN!', tone: 'win' };
   }
   if (boss.active) {
-    return { text: '💀 DEFEAT FRANKENSTEIN!', tone: 'boss' };
+    return { text: `💀 DEFEAT ${bossTitle}!`, tone: 'boss' };
   }
   if (extractionOpen) {
     return { text: '🟢 EXTRACT AT CENTER • OR STAY FOR BOSS', tone: 'extract' };
   }
   if (elapsedSec < 20 && player.level <= 1) {
-    return { text: '⚔ SLAY ZOMBIES & GRAB XP', tone: 'slay' };
+    return {
+      text: isBrimstone ? '🔥 SLAY DEMONS & GRAB XP' : '⚔ SLAY ZOMBIES & GRAB XP',
+      tone: 'slay',
+    };
   }
   if (elapsedSec < EARLY_PORTAL_SEC) {
     const rem = Math.max(1, Math.ceil(EARLY_PORTAL_SEC - elapsedSec));
     return { text: `✦ LEVEL UP • PORTAL IN ${formatTime(rem)}`, tone: 'prep' };
   }
   const bossRem = Math.max(1, Math.ceil(BOSS_SPAWN_SEC - elapsedSec));
-  return { text: `⚔ SURVIVE • FRANKENSTEIN IN ${formatTime(bossRem)}`, tone: 'prep' };
+  return { text: `⚔ SURVIVE • ${bossTitle} IN ${formatTime(bossRem)}`, tone: 'prep' };
 }
 
 function getShortSpellLabel(

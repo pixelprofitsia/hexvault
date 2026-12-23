@@ -219,3 +219,219 @@ export const LEVEL1_FORMATIONS: readonly FormationDef[] = [
     },
   },
 ];
+
+/**
+ * Biome 2: Brimstone Sanctum — 10-Minute Ground-Only Demon Horde Wave Script.
+ * Escalates smoothly from Small Imps & Fire Cultists -> Big Hell-Brutes & Abyssal Warlocks
+ * -> Huge Abyssal Pit Juggernauts -> 500-Demon Burning Legion -> Arch-Demon MALAKOR @ 10:00!
+ */
+export const LEVEL2_WAVES: readonly WaveDef[] = [
+  {
+    index: 0,
+    title: 'Brimstone Approach',
+    startSec: 0,
+    endSec: 90,
+    spawnIntervalSec: 1.05,
+    maxConcurrent: 36,
+    weights: [
+      { enemyId: 'demon_imp', weight: 76 },
+      { enemyId: 'demon_cultist', weight: 24 },
+    ],
+  },
+  {
+    index: 1,
+    title: 'Hellgate Breach',
+    startSec: 90,
+    endSec: 180,
+    spawnIntervalSec: 0.64,
+    maxConcurrent: 90,
+    weights: [
+      { enemyId: 'demon_imp', weight: 46 },
+      { enemyId: 'demon_cultist', weight: 22 },
+      { enemyId: 'demon_brute', weight: 20 },
+      { enemyId: 'demon_warlock', weight: 12 },
+    ],
+    eliteSpawns: [
+      {
+        atSec: 180,
+        enemyId: 'demon_brute',
+        name: 'Hell-Brute Executioner',
+        hpMult: 15,
+        dmgMult: 1.4,
+        guaranteedBlueprint: true,
+      },
+    ],
+  },
+  {
+    index: 2,
+    title: 'Cultist Pyre',
+    startSec: 180,
+    endSec: 300,
+    spawnIntervalSec: 0.45,
+    maxConcurrent: 170,
+    weights: [
+      { enemyId: 'demon_imp', weight: 40 },
+      { enemyId: 'demon_cultist', weight: 18 },
+      { enemyId: 'demon_brute', weight: 18 },
+      { enemyId: 'demon_warlock', weight: 14 },
+      { enemyId: 'demon_juggernaut', weight: 10 },
+    ],
+    opensEarlyExtractionAtSec: 300,
+  },
+  {
+    index: 3,
+    title: 'Abyssal Convocation',
+    startSec: 300,
+    endSec: 390,
+    spawnIntervalSec: 0.34,
+    maxConcurrent: 270,
+    weights: [
+      { enemyId: 'demon_imp', weight: 36 },
+      { enemyId: 'demon_cultist', weight: 16 },
+      { enemyId: 'demon_brute', weight: 18 },
+      { enemyId: 'demon_warlock', weight: 16 },
+      { enemyId: 'demon_juggernaut', weight: 14 },
+    ],
+    eliteSpawns: [
+      {
+        atSec: 390,
+        enemyId: 'demon_warlock',
+        name: 'Arch-Warlock Azrael',
+        hpMult: 20,
+        dmgMult: 1.5,
+        guaranteedBlueprint: true,
+      },
+    ],
+  },
+  {
+    index: 4,
+    title: 'Juggernaut Siege',
+    startSec: 390,
+    endSec: 510,
+    spawnIntervalSec: 0.25,
+    maxConcurrent: 390,
+    weights: [
+      { enemyId: 'demon_imp', weight: 34 },
+      { enemyId: 'demon_cultist', weight: 14 },
+      { enemyId: 'demon_brute', weight: 20 },
+      { enemyId: 'demon_warlock', weight: 16 },
+      { enemyId: 'demon_juggernaut', weight: 16 },
+    ],
+  },
+  {
+    index: 5,
+    title: 'The Burning Legion',
+    startSec: 510,
+    endSec: 600,
+    spawnIntervalSec: 0.19,
+    maxConcurrent: 500,
+    weights: [
+      { enemyId: 'demon_imp', weight: 32 },
+      { enemyId: 'demon_cultist', weight: 14 },
+      { enemyId: 'demon_brute', weight: 20 },
+      { enemyId: 'demon_warlock', weight: 16 },
+      { enemyId: 'demon_juggernaut', weight: 18 },
+    ],
+  },
+  {
+    index: 6,
+    title: 'ARCH-DEMON MALAKOR AWAKES',
+    startSec: 600,
+    endSec: 720,
+    spawnIntervalSec: 2.1,
+    maxConcurrent: 60,
+    weights: [
+      { enemyId: 'demon_imp', weight: 65 },
+      { enemyId: 'demon_cultist', weight: 20 },
+      { enemyId: 'demon_brute', weight: 15 },
+    ],
+    spawnsBossId: 'boss_infernal_sovereign',
+  },
+];
+
+/**
+ * 5 Choreographed Ground-Only Demon Formations for Brimstone Sanctum.
+ */
+export const LEVEL2_FORMATIONS: readonly FormationDef[] = [
+  {
+    id: 'fmt_imp_stampede',
+    kind: 'stampede',
+    triggerSec: 120,
+    warningSec: 1.15,
+    calloutText: 'BRIMSTONE IMP STAMPEDE!',
+    enemies: [
+      { enemyId: 'demon_imp', count: 32 },
+      { enemyId: 'demon_brute', count: 6 },
+    ],
+    params: {
+      spawnOffsetDist: 520,
+      corridorWidth: 300,
+      rushSpeedBonus: 1.24,
+    },
+  },
+  {
+    id: 'fmt_cultist_pyre_ring',
+    kind: 'closing_ring',
+    triggerSec: 240,
+    warningSec: 1.15,
+    calloutText: 'CULTIST RING OF FIRE!',
+    enemies: [
+      { enemyId: 'demon_imp', count: 36 },
+      { enemyId: 'demon_cultist', count: 12 },
+      { enemyId: 'demon_juggernaut', count: 4 },
+    ],
+    params: {
+      ringRadius: 445,
+    },
+  },
+  {
+    id: 'fmt_hellbrute_pincer',
+    kind: 'ambush_pincer',
+    triggerSec: 345,
+    warningSec: 1.15,
+    calloutText: 'HELL-BRUTE PINCER!',
+    enemies: [
+      { enemyId: 'demon_imp', count: 36 },
+      { enemyId: 'demon_brute', count: 10 },
+      { enemyId: 'demon_warlock', count: 8 },
+    ],
+    params: {
+      leadDistance: 330,
+      flankSpread: 260,
+    },
+  },
+  {
+    id: 'fmt_abyssal_encirclement',
+    kind: 'closing_ring',
+    triggerSec: 450,
+    warningSec: 1.15,
+    calloutText: 'ABYSSAL ENCIRCLEMENT!',
+    enemies: [
+      { enemyId: 'demon_imp', count: 44 },
+      { enemyId: 'demon_brute', count: 10 },
+      { enemyId: 'demon_warlock', count: 8 },
+      { enemyId: 'demon_juggernaut', count: 8 },
+    ],
+    params: {
+      ringRadius: 465,
+    },
+  },
+  {
+    id: 'fmt_juggernaut_march',
+    kind: 'stampede',
+    triggerSec: 555,
+    warningSec: 1.15,
+    calloutText: 'JUGGERNAUT SIEGE MARCH!',
+    enemies: [
+      { enemyId: 'demon_imp', count: 52 },
+      { enemyId: 'demon_brute', count: 12 },
+      { enemyId: 'demon_juggernaut', count: 10 },
+      { enemyId: 'demon_warlock', count: 8 },
+    ],
+    params: {
+      spawnOffsetDist: 560,
+      corridorWidth: 350,
+      rushSpeedBonus: 1.26,
+    },
+  },
+];

@@ -85,6 +85,20 @@ export const DebugHud: React.FC<DebugHudProps> = ({ snapshot, bridge }) => {
       <div className="hv-debug-actions">
         <button
           type="button"
+          className={`hv-btn hv-btn--sm ${snapshot.biomeId === 'ashwood_citadel' ? 'hv-btn--emerald' : ''}`}
+          onClick={() => bridge.dispatch({ type: 'deploy_run', biomeId: 'ashwood_citadel' })}
+        >
+          <span>⚔ Citadel</span>
+        </button>
+        <button
+          type="button"
+          className={`hv-btn hv-btn--sm ${snapshot.biomeId === 'brimstone_sanctum' ? 'hv-btn--gold' : ''}`}
+          onClick={() => bridge.dispatch({ type: 'deploy_run', biomeId: 'brimstone_sanctum' })}
+        >
+          <span>🔥 Brimstone</span>
+        </button>
+        <button
+          type="button"
           className="hv-btn hv-btn--sm"
           onClick={() => bridge.dispatch({ type: 'debug_spawn_enemies', count: 500 })}
         >
@@ -117,6 +131,19 @@ export const DebugHud: React.FC<DebugHudProps> = ({ snapshot, bridge }) => {
           onClick={() => bridge.dispatch({ type: 'debug_spawn_boss' })}
         >
           <span>Spawn Boss</span>
+        </button>
+        <button
+          type="button"
+          className="hv-btn hv-btn--sm hv-btn--magenta"
+          onClick={() => {
+            bridge.dispatch({ type: 'debug_spawn_enemies', count: 12, role: 'swarmer' });
+            bridge.dispatch({ type: 'debug_spawn_enemies', count: 6, role: 'splitter' });
+            bridge.dispatch({ type: 'debug_spawn_enemies', count: 5, role: 'charger' });
+            bridge.dispatch({ type: 'debug_spawn_enemies', count: 5, role: 'sniper' });
+            bridge.dispatch({ type: 'debug_spawn_enemies', count: 4, role: 'shielder' });
+          }}
+        >
+          <span>+All Tiers Mix</span>
         </button>
         <button
           type="button"

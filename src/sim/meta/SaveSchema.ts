@@ -1,4 +1,4 @@
-import type { GearSlot } from '@data/schemas';
+import type { GearSlot, RaidBiomeId } from '@data/schemas';
 
 export const SAVE_VERSION = 1;
 
@@ -45,6 +45,7 @@ export interface SaveState {
   unlockedBlueprints: string[];
   ownedGear: OwnedGearRecord;
   selectedClassId: string;
+  selectedBiomeId: RaidBiomeId;
   equippedGear: Record<GearSlot, string>;
   deedsCompleted: string[];
   bestRunStats: BestRunStats;
@@ -89,6 +90,7 @@ export function createDefaultSave(): SaveState {
       volt_strider: { level: 1 },
     },
     selectedClassId: 'vanguard',
+    selectedBiomeId: 'ashwood_citadel',
     equippedGear: { ...DEFAULT_EQUIPPED_GEAR },
     deedsCompleted: [],
     bestRunStats: {
@@ -168,6 +170,9 @@ export function migrateSave(raw: unknown): SaveState {
   const rawSelectedClass = typeof obj.selectedClassId === 'string' ? obj.selectedClassId : base.selectedClassId;
   const selectedClassId = unlockedClasses.includes(rawSelectedClass) ? rawSelectedClass : 'vanguard';
 
+  const selectedBiomeId: RaidBiomeId =
+    obj.selectedBiomeId === 'brimstone_sanctum' ? 'brimstone_sanctum' : 'ashwood_citadel';
+
   const rawBest = (obj.bestRunStats && typeof obj.bestRunStats === 'object'
     ? obj.bestRunStats
     : {}) as Record<string, unknown>;
@@ -198,6 +203,7 @@ export function migrateSave(raw: unknown): SaveState {
     unlockedBlueprints: asStringArray(obj.unlockedBlueprints, base.unlockedBlueprints),
     ownedGear,
     selectedClassId,
+    selectedBiomeId,
     equippedGear,
     deedsCompleted: asStringArray(obj.deedsCompleted, base.deedsCompleted),
     bestRunStats: {

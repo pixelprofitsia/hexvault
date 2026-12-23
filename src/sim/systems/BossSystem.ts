@@ -1,5 +1,5 @@
-import { BOSS_BAILIFF } from '@data/index';
-import type { BossPatternDef } from '@data/schemas';
+import { getBossDef, getRaidBiome } from '@data/index';
+import type { BossDef, BossPatternDef } from '@data/schemas';
 import {
   createCircleCollisionResult,
   resolveCircleObstacles,
@@ -24,6 +24,7 @@ interface PendingMortarStrike {
 const bossColRes = createCircleCollisionResult();
 
 export class BossSystem {
+  private activeBossDef: BossDef = getBossDef('bailiff_of_clocks');
   private patternCursor = 0;
   private rushAngle = 0;
   private rushStartX = 0;
@@ -55,11 +56,12 @@ export class BossSystem {
     }
   }
 
-  /** Spawns The Bailiff of Clocks inside a 560u soft containment ring. */
+  /** Spawns the active map's Boss inside its soft containment ring. */
   spawnBoss(ctx: CombatContext): boolean {
     if (ctx.boss.active || ctx.bossDefeated) return false;
 
-    const def = BOSS_BAILIFF;
+    const def = getBossDef(ctx.map.bossId);
+    this.activeBossDef = def;
     const player = ctx.player;
 
     // Anchor containment ring to Central Nexus if close, else clamp cleanly around current plaza
@@ -186,7 +188,7 @@ export class BossSystem {
     if (
       boss.phase === 1 &&
       boss.patternState !== 'phase_transition' &&
-      e.hp <= e.maxHp * BOSS_BAILIFF.phase2ThresholdRatio
+      e.hp <= e.maxHp * this.activeBossDef.phase2ThresholdRatio
     ) {
       this.enterPhase2(ctx, e);
       return;
@@ -226,7 +228,7 @@ export class BossSystem {
         e.state = 'chase';
         boss.facingAngle = angToPlayer;
         e.facingAngle = angToPlayer;
-        const speed = BOSS_BAILIFF.speed * (boss.phase === 2 ? 1.15 : 1.0);
+        const speed = this.activeBossDef.speed * (boss.phase === 2 ? 1.15 : 1.0);
         e.vx = Math.cos(angToPlayer) * speed;
         e.vy = Math.sin(angToPlayer) * speed;
         e.x += e.vx * dt;
@@ -315,14 +317,14 @@ export class BossSystem {
       }
     }
 
-    // Celebratory Boss Loot Fountain: 120 Shards + 1 Boss Core + unowned Blueprint!
+    // Celebratory Boss Loot Fountain: Shards + 1 Boss Core + unowned Blueprint!
     const shardChunks = 8;
-    const perChunk = Math.round(BOSS_BAILIFF.shardReward / shardChunks);
+    const perChunk = Math.round(this.activeBossDef.shardReward / shardChunks);
     for (let i = 0; i < shardChunks; i++) {
       const ang = (i / shardChunks) * Math.PI * 2;
       ctx.spawnLootDrop(x + Math.cos(ang) * 48, y + Math.sin(ang) * 48, 'shard', perChunk);
     }
-    ctx.spawnLootDrop(x, y, 'boss_core', BOSS_BAILIFF.bossCoreReward);
+    ctx.spawnLootDrop(x, y, 'boss_core', this.activeBossDef.bossCoreReward);
 
     const bpPool = [
       'bp_ricochet_repeater',
@@ -355,8 +357,8 @@ export class BossSystem {
 
     ctx.events.emit({
       type: 'boss_defeated',
-      bossId: BOSS_BAILIFF.id,
-      bossName: BOSS_BAILIFF.name,
+      bossId: this.activeBossDef.id,
+      bossName: this.activeBossDef.name,
       x,
       y,
     });
@@ -411,7 +413,7 @@ export class BossSystem {
 
     ctx.events.emit({
       type: 'boss_phase',
-      bossId: BOSS_BAILIFF.id,
+      bossId: this.activeBossDef.id,
       phase: 2,
       x: e.x,
       y: e.y,
@@ -420,8 +422,11 @@ export class BossSystem {
       type: 'callout',
       x: e.x,
       y: e.y - 60,
-      text: 'PHASE 2: OVERCLOCK!',
-      color: '#FF1E6E',
+      text:
+        this.activeBossDef.id === 'boss_infernal_sovereign'
+          ? 'PHASE 2: CATACLYSM!'
+          : 'PHASE 2: OVERCLOCK!',
+      color: this.activeBossDef.accentColor,
       scale: 1.5,
     });
   }
@@ -591,13 +596,14 @@ export class BossSystem {
       e.vx = Math.cos(this.rushAngle) * speed;
       e.vy = Math.sin(this.rushAngle) * speed;
     } else if (pat.id === 'mortar_barrage') {
-      // Drop 6 Swarmers so player keeps getting kill-procs & Mount CDR!
+      // Drop biome-appropriate Swarmers so player keeps getting kill-procs & Mount CDR!
       const addCount = Math.round(pat.params.addCount ?? 6);
+      const addEnemyId = getRaidBiome(ctx.map.biomeId).bossAddEnemyId;
       for (let i = 0; i < addCount; i++) {
         const ang = (i / addCount) * Math.PI * 2;
         spawnEnemy(
           ctx,
-          'swarmer',
+          addEnemyId,
           boss.arenaCenterX + Math.cos(ang) * (boss.arenaRadius - 60),
           boss.arenaCenterY + Math.sin(ang) * (boss.arenaRadius - 60),
         );
@@ -613,7 +619,7 @@ export class BossSystem {
       if (h) {
         h.friendly = false;
         h.kind = 'cross_beam';
-        h.sourceId = BOSS_BAILIFF.id;
+        h.sourceId = this.activeBossDef.id;
         h.x = e.x;
         h.y = e.y;
         h.radius = pat.params.beamLength ?? 540;
@@ -627,7 +633,7 @@ export class BossSystem {
         h.life = pat.durationSec;
         h.maxLife = pat.durationSec;
         h.tickTimer = 0;
-        h.color = '#FF1E6E';
+        h.color = this.activeBossDef.accentColor;
       }
 
       // Fire orbiting enemy sparks (counterable with Offhand Projectile Erase!)
@@ -639,7 +645,7 @@ export class BossSystem {
         const a = boss.facingAngle + (s / sparkCount) * Math.PI * 2;
         orb.friendly = false;
         orb.kind = 'enemy_orb';
-        orb.sourceId = BOSS_BAILIFF.id;
+        orb.sourceId = this.activeBossDef.id;
         orb.x = e.x + Math.cos(a) * (e.radius + 10);
         orb.y = e.y + Math.sin(a) * (e.radius + 10);
         orb.prevX = orb.x;
@@ -651,7 +657,7 @@ export class BossSystem {
         orb.damage = 12;
         orb.life = 2.6;
         orb.maxLife = 2.6;
-        orb.color = '#FF1E6E';
+        orb.color = this.activeBossDef.accentColor;
         orb.accentColor = '#F8F7FF';
       }
 
@@ -695,7 +701,7 @@ export class BossSystem {
         if (ember) {
           ember.friendly = false;
           ember.kind = 'ember_strip';
-          ember.sourceId = BOSS_BAILIFF.id;
+          ember.sourceId = this.activeBossDef.id;
           ember.x = this.rushStartX;
           ember.y = this.rushStartY;
           ember.endX = e.x;
@@ -705,7 +711,7 @@ export class BossSystem {
           ember.life = pat.params.emberDurationSec ?? 2.5;
           ember.maxLife = ember.life;
           ember.tickTimer = 0.25;
-          ember.color = '#FF1E6E';
+          ember.color = this.activeBossDef.accentColor;
         }
 
         const totalDashes = Math.round(pat.params.dashes ?? 3);
@@ -748,7 +754,7 @@ export class BossSystem {
     if (!ring) return;
     ring.friendly = false;
     ring.kind = 'shockwave_ring';
-    ring.sourceId = BOSS_BAILIFF.id;
+    ring.sourceId = this.activeBossDef.id;
     ring.x = x;
     ring.y = y;
     ring.radius = 48;
@@ -762,7 +768,7 @@ export class BossSystem {
     ring.life = pat.durationSec;
     ring.maxLife = pat.durationSec;
     ring.tickTimer = 0;
-    ring.color = '#FF1E6E';
+    ring.color = this.activeBossDef.accentColor;
   }
 
   private updatePendingMortars(ctx: CombatContext, dt: number): void {
@@ -810,11 +816,12 @@ export class BossSystem {
   }
 
   private getPattern(id: string): BossPatternDef {
-    for (let i = 0; i < BOSS_BAILIFF.patterns.length; i++) {
-      if (BOSS_BAILIFF.patterns[i]!.id === id) {
-        return BOSS_BAILIFF.patterns[i]!;
+    const patterns = this.activeBossDef.patterns;
+    for (let i = 0; i < patterns.length; i++) {
+      if (patterns[i]!.id === id) {
+        return patterns[i]!;
       }
     }
-    return BOSS_BAILIFF.patterns[0]!;
+    return patterns[0]!;
   }
 }

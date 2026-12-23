@@ -47,6 +47,13 @@ TURNAROUNDS: Tuple[TurnaroundSpec, ...] = (
     TurnaroundSpec("10_plague_abomination", "10_plague_abomination_lowpoly.jpg", "Plague Abomination", 2.15),
     TurnaroundSpec("11_frankenstein_boss", "11_frankenstein_boss_lowpoly.jpg", "Lord Frankenstein Boss", 3.40),
     TurnaroundSpec("12_monster_weapons", "12_monster_weapons_lowpoly.jpg", "Boss Cleaver, Coffin Shield & Spear", 2.20, is_weapons_sheet=True),
+    TurnaroundSpec("13_hell_imp", "13_hell_imp_lowpoly.jpg", "Brimstone Imp (Small Melee Demon)", 1.15),
+    TurnaroundSpec("14_ember_cultist", "14_ember_cultist_lowpoly.jpg", "Ember Cultist (Small Demon Mage)", 1.50),
+    TurnaroundSpec("15_hell_brute", "15_hell_brute_lowpoly.jpg", "Obsidian Hell-Brute (Big Melee Demon)", 2.20),
+    TurnaroundSpec("16_blood_warlock", "16_blood_warlock_lowpoly.jpg", "Abyssal Warlock (Big Demon Mage)", 2.05),
+    TurnaroundSpec("17_pit_juggernaut", "17_pit_juggernaut_lowpoly.jpg", "Abyssal Pit Juggernaut (Huge Melee Demon)", 3.30),
+    TurnaroundSpec("18_infernal_sovereign", "18_infernal_sovereign_lowpoly.jpg", "Arch-Demon Malakor (Huge Boss Mage)", 3.60),
+    TurnaroundSpec("19_demon_weapons", "19_demon_weapons_lowpoly.jpg", "Demon Cleaver, Staff, Wand/Tome & Scepter", 2.10, is_weapons_sheet=True),
 )
 
 VIEW_NAMES = ("01_front", "02_right", "03_back")
@@ -351,11 +358,11 @@ def slice_turnaround(spec: TurnaroundSpec, t_hard: float, t_soft: float) -> Tupl
 
 
 def build_contact_sheet(qa_path: Path) -> None:
-    cols = 3
-    tile_w = 560
-    tile_h = 345
-    label_h = 30
-    pad = 14
+    cols = 4
+    tile_w = 480
+    tile_h = 300
+    label_h = 28
+    pad = 12
     present = [s for s in TURNAROUNDS if (SHEETS_DIR / s.filename).exists()]
     rows = (len(present) + cols - 1) // cols
     canvas_w = pad + cols * (tile_w + pad)
@@ -398,11 +405,11 @@ def build_contact_sheet(qa_path: Path) -> None:
 
 def build_alpha_qa_sheet(alpha_qa_path: Path) -> None:
     """Composites every sliced transparent PNG onto dark slate so white armor holes or halos jump out."""
-    cols = 3
-    tile_w = 560
-    tile_h = 300
+    cols = 4
+    tile_w = 480
+    tile_h = 270
     label_h = 26
-    pad = 14
+    pad = 12
     present = [s for s in TURNAROUNDS if (VIEWS_DIR / s.slug).exists()]
     rows = (len(present) + cols - 1) // cols
     canvas_w = pad + cols * (tile_w + pad)

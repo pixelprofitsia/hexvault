@@ -5,6 +5,7 @@ import type {
   GearSlot,
   LevelMapDef,
   MapInteractableKind,
+  RaidBiomeId,
   TraitCategory,
 } from '@data/schemas';
 import type { EventBus, LootDropKind } from '@engine/EventBus';
@@ -452,7 +453,7 @@ export interface ISimWorld {
   readonly campGateProgress: number;
 
   // Run lifecycle
-  startRun(seed?: number): void;
+  startRun(seed?: number, biomeId?: RaidBiomeId): void;
   step(dt: number, input: InputFrame): void;
   setPaused(paused: boolean): void;
   selectDraftOption(optionId: string): boolean;
@@ -464,13 +465,14 @@ export interface ISimWorld {
 
   // Hub & meta commands
   selectClass(classId: string): boolean;
+  selectBiome(biomeId: string): boolean;
   equipGear(gearId: string): boolean;
   upgradeGear(gearId: string): boolean;
   craftBlueprint(gearId: string): boolean;
   updateSettings(patch: Partial<VisualSettings>): void;
 
   // Debug sandbox controls
-  debugSpawnEnemies(count: number, role?: EnemyRole): void;
+  debugSpawnEnemies(count: number, role?: EnemyRole, explicitEnemyId?: string): void;
   debugTriggerLevelUp(): void;
   debugOpenPortal(): void;
   debugSpawnBoss(): void;

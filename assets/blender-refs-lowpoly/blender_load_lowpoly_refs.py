@@ -36,6 +36,13 @@ import bpy  # type: ignore
 #   "10_plague_abomination" (2.15m)
 #   "11_frankenstein_boss"  (3.40m)
 #   "12_monster_weapons"    (2.20m - multi-view weapon blueprint)
+#   "13_hell_imp"           (1.15m - Small Melee Demon)
+#   "14_ember_cultist"      (1.50m - Small Demon Mage)
+#   "15_hell_brute"         (2.20m - Big Melee Demon)
+#   "16_blood_warlock"      (2.05m - Big Demon Mage)
+#   "17_pit_juggernaut"     (3.30m - Huge Melee Demon)
+#   "18_infernal_sovereign" (3.60m - Huge Demon Boss Mage)
+#   "19_demon_weapons"      (2.10m - multi-view demon weapons & staves)
 CHARACTER_SLUG = "01_white_knight"
 
 HEIGHTS_METERS = {
@@ -51,6 +58,13 @@ HEIGHTS_METERS = {
     "10_plague_abomination": 2.15,
     "11_frankenstein_boss": 3.40,
     "12_monster_weapons": 2.20,
+    "13_hell_imp": 1.15,
+    "14_ember_cultist": 1.50,
+    "15_hell_brute": 2.20,
+    "16_blood_warlock": 2.05,
+    "17_pit_juggernaut": 3.30,
+    "18_infernal_sovereign": 3.60,
+    "19_demon_weapons": 2.10,
 }
 
 # Offset each reference plane behind the origin so it never clips your mesh

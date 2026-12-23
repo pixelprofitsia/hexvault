@@ -414,7 +414,7 @@ export class EnemyAISystem {
             hz.life = zoneDur;
             hz.maxLife = zoneDur;
             hz.tickTimer = 0.05;
-            hz.color = '#FF1E6E';
+            hz.color = def.faction === 'demon' ? def.accentColor : '#FF1E6E';
           }
         } else {
           const shotAng = Math.atan2(e.aimY - e.y, e.aimX - e.x);
@@ -437,8 +437,8 @@ export class EnemyAISystem {
             orb.bouncesLeft = 0;
             orb.life = 2.6;
             orb.maxLife = 2.6;
-            orb.color = '#FF1E6E';
-            orb.accentColor = '#F8F7FF';
+            orb.color = def.faction === 'demon' ? def.accentColor : '#FF1E6E';
+            orb.accentColor = def.faction === 'demon' ? '#FFE600' : '#F8F7FF';
           }
         }
       }

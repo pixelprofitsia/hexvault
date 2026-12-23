@@ -218,6 +218,9 @@ async function bootstrap(): Promise<void> {
       case 'select_class':
         world.selectClass(intent.classId);
         break;
+      case 'select_biome':
+        world.selectBiome(intent.biomeId);
+        break;
       case 'equip_gear':
         world.equipGear(intent.gearId);
         break;
@@ -233,7 +236,7 @@ async function bootstrap(): Promise<void> {
         loop.hitstopSec = 0;
         loop.resetAccumulator();
         campDrawerOpen = false;
-        world.startRun(intent.seed);
+        world.startRun(intent.seed, intent.biomeId);
         renderer.setMap(world.map);
         renderer.resetRunVisuals(world.player.x, world.player.y);
         inputManager.notifyModalClosed();

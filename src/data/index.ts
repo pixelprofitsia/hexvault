@@ -6,4 +6,6 @@ export * from './traits';
 export * from './enemies';
 export * from './waves';
 export * from './maps/level1_district';
+export * from './maps/brimstone_sanctum';
 export * from './maps/camp_hub';
+export * from './biomes';

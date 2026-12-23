@@ -14,7 +14,12 @@ type VisualEnemyRole =
   | 'charger'
   | 'sniper'
   | 'shielder'
-  | 'splitter';
+  | 'splitter'
+  | 'demon_imp'
+  | 'demon_cultist'
+  | 'demon_brute'
+  | 'demon_warlock'
+  | 'demon_juggernaut';
 
 const ALL_VISUAL_ROLES: readonly VisualEnemyRole[] = [
   'swarmer',
@@ -23,6 +28,11 @@ const ALL_VISUAL_ROLES: readonly VisualEnemyRole[] = [
   'sniper',
   'shielder',
   'splitter',
+  'demon_imp',
+  'demon_cultist',
+  'demon_brute',
+  'demon_warlock',
+  'demon_juggernaut',
 ];
 
 const INK_OUTLINE_SCALE = 1.07;
@@ -438,6 +448,303 @@ function buildPlagueAbominationGeometry(): THREE.BufferGeometry {
 }
 
 /**
+ * 7. 3D Brimstone Imp (`demon_imp`, ~28u tall SMALL ground melee demon, facing +Z, hooves y = 0).
+ * Wingless Diablo 4 / PoE 2 crimson-charcoal ground imp: curved black goat horns, glowing amber
+ * eyes, obsidian back spine ridges, barbed tail, jagged claws, and cloven hooves.
+ */
+function buildBrimstoneImpGeometry(): THREE.BufferGeometry {
+  const parts: ColoredPart[] = [];
+  const SKIN = 0xa62e2b;
+  const SKIN_DARK = 0x6b1d1c;
+  const OBSIDIAN = 0x1e191e;
+  const LEATHER = 0x3b2a22;
+  const BONE = 0xd8cdb8;
+  const EYE = 0xffae19;
+
+  // Digitigrade hooved legs planted at y = 0
+  parts.push(makePart(new THREE.BoxGeometry(3.8, 4.2, 4.8), OBSIDIAN, -3.6, 2.1, 0.4));
+  parts.push(makePart(new THREE.BoxGeometry(3.8, 4.2, 4.8), OBSIDIAN, 3.6, 2.1, -0.4));
+  parts.push(makePart(new THREE.BoxGeometry(3.6, 7.6, 4.2), SKIN_DARK, -3.6, 7.5, -0.8, 0.25));
+  parts.push(makePart(new THREE.BoxGeometry(3.6, 7.6, 4.2), SKIN_DARK, 3.6, 7.5, -1.2, 0.25));
+
+  // Charred loincloth + bone charms
+  parts.push(makePart(new THREE.BoxGeometry(10.5, 4.6, 7.2), LEATHER, 0, 11.4, 0.2));
+  parts.push(makePart(new THREE.ConeGeometry(1.1, 4.2, 4), BONE, 3.6, 9.6, 3.8, 0.2, 0, -0.2));
+
+  // Wiry hunched crimson torso + obsidian dorsal spine spikes
+  parts.push(makePart(new THREE.BoxGeometry(10.8, 9.2, 7.8), SKIN, 0, 17.6, 1.4, 0.28));
+  parts.push(makePart(new THREE.ConeGeometry(1.3, 3.6, 4), OBSIDIAN, 0, 21.8, -2.8, -0.7));
+  parts.push(makePart(new THREE.ConeGeometry(1.2, 3.4, 4), OBSIDIAN, 0, 18.2, -3.4, -0.8));
+  parts.push(makePart(new THREE.ConeGeometry(1.1, 3.0, 4), OBSIDIAN, 0, 14.8, -3.6, -0.9));
+
+  // Short barbed ground demon tail curling cleanly behind (-Z)
+  parts.push(makePart(new THREE.CylinderGeometry(1.1, 0.7, 9.5, 5), SKIN_DARK, 0, 10.6, -7.2, 1.15));
+  parts.push(makePart(new THREE.ConeGeometry(2.0, 4.5, 4), OBSIDIAN, 0, 8.6, -12.6, -1.25));
+
+  // Snarling horned imp head (crown ~28u) + curved black goat horns + amber eyes
+  parts.push(makePart(new THREE.BoxGeometry(7.8, 7.2, 7.8), SKIN, 0, 24.4, 3.6, 0.12));
+  parts.push(makePart(new THREE.BoxGeometry(5.2, 2.0, 3.2), BONE, 0, 21.6, 6.4));
+  parts.push(makePart(new THREE.BoxGeometry(1.9, 1.4, 1.4), EYE, -1.8, 25.0, 7.4));
+  parts.push(makePart(new THREE.BoxGeometry(1.9, 1.4, 1.4), EYE, 1.8, 25.0, 7.4));
+  // Swept-back goat horns
+  parts.push(makePart(new THREE.ConeGeometry(1.6, 7.4, 5), OBSIDIAN, -3.4, 29.4, 2.2, -0.42, 0, 0.36));
+  parts.push(makePart(new THREE.ConeGeometry(1.6, 7.4, 5), OBSIDIAN, 3.4, 29.4, 2.2, -0.42, 0, -0.36));
+  // Pointed ears
+  parts.push(makePart(new THREE.ConeGeometry(1.3, 4.2, 4), SKIN_DARK, -5.0, 25.0, 3.2, 0, 0, 1.25));
+  parts.push(makePart(new THREE.ConeGeometry(1.3, 4.2, 4), SKIN_DARK, 5.0, 25.0, 3.2, 0, 0, -1.25));
+
+  // Clawed grasping melee arms thrust forward (+Z)
+  parts.push(makePart(new THREE.BoxGeometry(3.4, 3.6, 11.5), SKIN, -6.8, 19.6, 6.6, -0.1, 0.14));
+  parts.push(makePart(new THREE.BoxGeometry(3.4, 3.6, 11.5), SKIN, 6.8, 19.6, 6.6, -0.1, -0.14));
+  parts.push(makePart(new THREE.BoxGeometry(3.8, 3.8, 3.2), LEATHER, -6.8, 19.8, 8.6));
+  parts.push(makePart(new THREE.BoxGeometry(3.8, 3.8, 3.2), LEATHER, 6.8, 19.8, 8.6));
+  parts.push(makePart(new THREE.ConeGeometry(1.7, 4.8, 4), OBSIDIAN, -7.2, 18.8, 13.8, Math.PI * 0.45));
+  parts.push(makePart(new THREE.ConeGeometry(1.7, 4.8, 4), OBSIDIAN, 7.2, 18.8, 13.8, Math.PI * 0.45));
+
+  return mergeAndDispose(parts);
+}
+
+/**
+ * 8. 3D Ember Cultist (`demon_cultist`, ~37u tall SMALL ground demon mage, facing +Z, boots y = 0).
+ * Wingless hunched goat-skull masked acolyte with spiked wrought-iron ember collar, charred
+ * crimson-trimmed robes, and a glowing bone Ember Wand held forward (+Z).
+ */
+function buildEmberCultistGeometry(): THREE.BufferGeometry {
+  const parts: ColoredPart[] = [];
+  const ROBE = 0x2a2429;
+  const CRIMSON = 0x7c2529;
+  const IRON = 0x4b484f;
+  const IRON_DARK = 0x2b2930;
+  const SKULL = 0xd6ccb4;
+  const EMBER = 0xff6a00;
+  const GLOW = 0xffb703;
+  const ROPE = 0x6b513a;
+
+  // Lower ragged cultist robe skirt resting cleanly at y = 0..14
+  parts.push(makePart(new THREE.CylinderGeometry(5.6, 9.2, 14.5, 7), ROBE, 0, 7.25, 0));
+  parts.push(makePart(new THREE.BoxGeometry(4.4, 13.0, 2.2), CRIMSON, 0, 7.4, 6.2, -0.18));
+  parts.push(makePart(new THREE.BoxGeometry(10.8, 2.4, 10.8), EMBER, 0, 1.4, 0));
+
+  // Torso robes + rope waist belt
+  parts.push(makePart(new THREE.BoxGeometry(11.6, 12.2, 8.4), ROBE, 0, 20.0, 0.4));
+  parts.push(makePart(new THREE.BoxGeometry(6.2, 10.0, 2.2), CRIMSON, 0, 19.6, 4.2));
+  parts.push(makePart(new THREE.BoxGeometry(12.6, 2.6, 9.2), ROPE, 0, 14.8, 0.4));
+
+  // Iconic SPIKED WROUGHT-IRON BRAZIER SHOULDER COLLAR with ember vents!
+  parts.push(makePart(new THREE.BoxGeometry(18.6, 4.0, 11.0), IRON, 0, 26.8, 0.2));
+  parts.push(makePart(new THREE.ConeGeometry(1.7, 5.2, 4), IRON_DARK, -8.8, 30.2, 0.2, 0, 0, 0.35));
+  parts.push(makePart(new THREE.ConeGeometry(1.7, 5.2, 4), IRON_DARK, 8.8, 30.2, 0.2, 0, 0, -0.35));
+  parts.push(makePart(new THREE.BoxGeometry(2.4, 1.8, 2.2), EMBER, -7.2, 27.6, 4.6));
+  parts.push(makePart(new THREE.BoxGeometry(2.4, 1.8, 2.2), EMBER, 7.2, 27.6, 4.6));
+
+  // Pointed charcoal hood + pale horned goat-skull ritual mask (crown ~37u)
+  parts.push(makePart(new THREE.ConeGeometry(7.2, 11.5, 6), ROBE, 0, 33.0, 0.2));
+  parts.push(makePart(new THREE.BoxGeometry(6.6, 7.6, 5.2), SKULL, 0, 31.0, 4.6, 0.14));
+  parts.push(makePart(new THREE.BoxGeometry(1.8, 1.4, 1.4), GLOW, -1.7, 31.8, 7.2));
+  parts.push(makePart(new THREE.BoxGeometry(1.8, 1.4, 1.4), GLOW, 1.7, 31.8, 7.2));
+  // Curved bone mask horns poking out of hood
+  parts.push(makePart(new THREE.ConeGeometry(1.3, 6.2, 5), SKULL, -4.4, 36.2, 2.4, -0.2, 0, 0.52));
+  parts.push(makePart(new THREE.ConeGeometry(1.3, 6.2, 5), SKULL, 4.4, 36.2, 2.4, -0.2, 0, -0.52));
+
+  // Left arm clutching chained obsidian grimoire
+  parts.push(makePart(new THREE.BoxGeometry(3.8, 9.5, 4.2), ROBE, -8.0, 21.0, 2.2, -0.35));
+  parts.push(makePart(new THREE.BoxGeometry(5.6, 7.0, 2.4), IRON_DARK, -8.2, 19.0, 6.4, 0.1, 0.35));
+  parts.push(makePart(new THREE.BoxGeometry(2.6, 3.2, 0.8), EMBER, -7.6, 19.0, 7.6, 0.1, 0.35));
+
+  // Right casting arm thrusting glowing bone Ember Wand forward (+Z)!
+  parts.push(makePart(new THREE.BoxGeometry(3.8, 4.0, 11.5), ROBE, 7.4, 23.6, 6.4, -0.08, -0.15));
+  parts.push(makePart(new THREE.CylinderGeometry(1.0, 1.2, 16.0, 6), SKULL, 6.4, 24.4, 15.6, Math.PI * 0.44));
+  parts.push(makePart(new THREE.OctahedronGeometry(3.4, 0), EMBER, 6.4, 26.2, 23.4));
+  parts.push(makePart(new THREE.OctahedronGeometry(2.0, 0), GLOW, 6.4, 26.2, 23.4));
+
+  return mergeAndDispose(parts);
+}
+
+/**
+ * 9. 3D Obsidian Hell-Brute (`demon_brute`, ~57u tall BIG ground melee demon, facing +Z, hooves y = 0).
+ * Wingless hulking crimson-basalt executioner fiend with bull horns, lava-veined torso, spiked
+ * obsidian pauldrons, horned skull belt, and massive lava-veined Obsidian Hell-Cleaver (+Z).
+ */
+function buildHellBruteGeometry(): THREE.BufferGeometry {
+  const parts: ColoredPart[] = [];
+  const HIDE = 0x6b2829;
+  const HIDE_DARK = 0x42191c;
+  const IRON = 0x464148;
+  const IRON_DARK = 0x26232a;
+  const HORN = 0x1c181d;
+  const MAGMA = 0xff6200;
+  const GOLD_GLOW = 0xffb703;
+  const BONE = 0xcfc4b0;
+  const LOIN = 0x872924;
+
+  // Heavy armored greaves & cloven hooves at y = 0..19
+  parts.push(makePart(new THREE.BoxGeometry(7.2, 4.6, 9.2), HORN, -6.8, 2.3, 1.2));
+  parts.push(makePart(new THREE.BoxGeometry(7.2, 4.6, 9.2), HORN, 6.8, 2.3, 1.2));
+  parts.push(makePart(new THREE.BoxGeometry(7.8, 15.0, 8.2), IRON, -6.8, 11.4, 0));
+  parts.push(makePart(new THREE.BoxGeometry(7.8, 15.0, 8.2), IRON, 6.8, 11.4, 0));
+
+  // Tattered crimson war-loincloth + iron hip tassets + horned skull belt
+  parts.push(makePart(new THREE.BoxGeometry(22.0, 4.2, 14.5), IRON_DARK, 0, 20.0, 0.5));
+  parts.push(makePart(new THREE.BoxGeometry(8.2, 12.0, 3.0), LOIN, 0, 13.8, 7.0, -0.1));
+  parts.push(makePart(new THREE.BoxGeometry(6.0, 5.6, 3.6), BONE, 0, 20.2, 8.2));
+
+  // Massive crimson-basalt muscular chest + glowing lava veins
+  parts.push(makePart(new THREE.BoxGeometry(22.5, 19.5, 14.5), HIDE, 0, 31.2, 1.0, 0.08));
+  parts.push(makePart(new THREE.BoxGeometry(14.5, 2.2, 15.2), MAGMA, 0, 33.8, 1.2, 0.08, 0, 0.14));
+  parts.push(makePart(new THREE.BoxGeometry(3.2, 11.5, 15.2), MAGMA, 0, 31.5, 1.0));
+
+  // Brutal spiked dark obsidian-iron shoulder pauldrons
+  parts.push(makePart(new THREE.SphereGeometry(8.2, 8, 6), IRON, -15.2, 39.2, 0.6, 0, 0, 0, 1.12, 0.9, 1.05));
+  parts.push(makePart(new THREE.SphereGeometry(8.2, 8, 6), IRON, 15.2, 39.2, 0.6, 0, 0, 0, 1.12, 0.9, 1.05));
+  parts.push(makePart(new THREE.ConeGeometry(2.5, 9.0, 5), IRON_DARK, -19.5, 45.2, 0.6, 0, 0, 0.55));
+  parts.push(makePart(new THREE.ConeGeometry(2.5, 9.0, 5), IRON_DARK, 19.5, 45.2, 0.6, 0, 0, -0.55));
+  parts.push(makePart(new THREE.ConeGeometry(2.1, 7.2, 5), IRON_DARK, -14.8, 46.8, 3.6, 0.35, 0, 0.2));
+  parts.push(makePart(new THREE.ConeGeometry(2.1, 7.2, 5), IRON_DARK, 14.8, 46.8, 3.6, 0.35, 0, -0.2));
+
+  // Fierce horned demon head + massive curved black bull horns (crown ~57u)
+  parts.push(makePart(new THREE.BoxGeometry(10.8, 10.6, 10.8), HIDE_DARK, 0, 45.6, 2.2));
+  parts.push(makePart(new THREE.BoxGeometry(2.6, 1.8, 1.6), GOLD_GLOW, -2.5, 46.6, 7.6));
+  parts.push(makePart(new THREE.BoxGeometry(2.6, 1.8, 1.6), GOLD_GLOW, 2.5, 46.6, 7.6));
+  parts.push(makePart(new THREE.ConeGeometry(2.6, 12.0, 5), HORN, -7.8, 52.8, 2.6, 0.25, 0, 0.62));
+  parts.push(makePart(new THREE.ConeGeometry(2.6, 12.0, 5), HORN, 7.8, 52.8, 2.6, 0.25, 0, -0.62));
+
+  // Massive clawed arms + iron bracers + huge lava-veined OBSIDIAN HELL-CLEAVER (+Z)
+  parts.push(makePart(new THREE.BoxGeometry(6.8, 13.5, 7.2), HIDE, -15.4, 27.6, 4.4, -0.45));
+  parts.push(makePart(new THREE.BoxGeometry(7.2, 6.2, 7.8), IRON, -15.4, 22.8, 7.2, -0.45));
+  parts.push(makePart(new THREE.BoxGeometry(6.8, 13.5, 7.2), HIDE, 15.4, 28.4, 6.2, -0.85));
+  parts.push(makePart(new THREE.BoxGeometry(7.2, 6.2, 7.8), IRON, 15.4, 25.0, 10.0, -0.85));
+  // Colossal Obsidian Hell-Cleaver greataxe jutting forward
+  parts.push(makePart(new THREE.CylinderGeometry(1.7, 1.7, 38.0, 6), 0x3b2820, 16.0, 26.8, 16.0, Math.PI * 0.45));
+  parts.push(makePart(new THREE.BoxGeometry(2.8, 15.5, 13.5), IRON_DARK, 16.0, 28.4, 29.8, 0.12));
+  parts.push(makePart(new THREE.BoxGeometry(3.3, 14.0, 2.8), MAGMA, 16.0, 28.4, 36.2, 0.12));
+
+  return mergeAndDispose(parts);
+}
+
+/**
+ * 10. 3D Abyssal Warlock (`demon_warlock`, ~53u tall BIG ground demon mage, facing +Z, boots y = 0).
+ * Wingless tall gothic demon sorcerer: twin swept obsidian horns, pale ash-slate face, bone-ribcage
+ * corset framing a crimson hellfire core, jagged black-iron collar, and horned Skull-Brazier Staff (+Z).
+ */
+function buildAbyssalWarlockGeometry(): THREE.BufferGeometry {
+  const parts: ColoredPart[] = [];
+  const OBSIDIAN = 0x25222b;
+  const OBSIDIAN_EDGE = 0x45414f;
+  const CRIMSON = 0x8f1d2e;
+  const HELLFIRE = 0xff2a55;
+  const EMBER = 0xff6a00;
+  const ASH_SKIN = 0xa9aeb8;
+  const BONE = 0xcfc6b2;
+
+  // Flowing tattered obsidian & crimson sorcerer robes (y = 0..20)
+  parts.push(makePart(new THREE.CylinderGeometry(7.2, 12.2, 20.5, 7), OBSIDIAN, 0, 10.25, -0.4));
+  parts.push(makePart(new THREE.BoxGeometry(5.6, 17.5, 2.8), CRIMSON, 0, 10.0, 7.6, -0.16));
+  parts.push(makePart(new THREE.BoxGeometry(19.0, 31.0, 3.0), OBSIDIAN, 0, 21.0, -6.2, 0.12));
+
+  // Torso armored corset + pale BONE RIBCAGE framing glowing molten-crimson core!
+  parts.push(makePart(new THREE.BoxGeometry(14.8, 17.5, 9.6), OBSIDIAN, 0, 28.5, 0.4));
+  parts.push(makePart(new THREE.BoxGeometry(11.6, 1.8, 2.2), BONE, 0, 32.0, 5.4));
+  parts.push(makePart(new THREE.BoxGeometry(10.8, 1.8, 2.2), BONE, 0, 28.4, 5.4));
+  parts.push(makePart(new THREE.BoxGeometry(9.4, 1.8, 2.2), BONE, 0, 24.8, 5.4));
+  parts.push(makePart(new THREE.OctahedronGeometry(3.2, 0), HELLFIRE, 0, 29.8, 6.4));
+
+  // Jagged upswept gothic obsidian shoulder pauldrons & high collar
+  parts.push(makePart(new THREE.BoxGeometry(24.0, 4.6, 11.2), OBSIDIAN_EDGE, 0, 36.8, 0.2));
+  parts.push(makePart(new THREE.ConeGeometry(2.6, 7.5, 4), OBSIDIAN_EDGE, -12.6, 39.8, 0.2, 0, 0, 0.72));
+  parts.push(makePart(new THREE.ConeGeometry(2.6, 7.5, 4), OBSIDIAN_EDGE, 12.6, 39.8, 0.2, 0, 0, -0.72));
+  parts.push(makePart(new THREE.BoxGeometry(16.0, 11.0, 2.6), OBSIDIAN, 0, 41.2, -4.6, -0.22));
+  parts.push(makePart(new THREE.BoxGeometry(13.6, 9.6, 1.6), CRIMSON, 0, 41.0, -3.4, -0.22));
+
+  // Pale ash-slate demonic head + tall twin swept obsidian horns (crown ~53u)
+  parts.push(makePart(new THREE.BoxGeometry(8.4, 9.6, 8.8), ASH_SKIN, 0, 42.6, 1.6));
+  parts.push(makePart(new THREE.BoxGeometry(2.2, 1.5, 1.5), EMBER, -2.0, 43.2, 6.0));
+  parts.push(makePart(new THREE.BoxGeometry(2.2, 1.5, 1.5), EMBER, 2.0, 43.2, 6.0));
+  parts.push(makePart(new THREE.ConeGeometry(1.9, 10.5, 5), OBSIDIAN, -3.6, 50.0, 0.8, -0.22, 0, 0.28));
+  parts.push(makePart(new THREE.ConeGeometry(1.9, 10.5, 5), OBSIDIAN, 3.6, 50.0, 0.8, -0.22, 0, -0.28));
+
+  // Left clawed casting hand & right arm wielding HORNED SKULL-BRAZIER STAFF (+Z)
+  parts.push(makePart(new THREE.BoxGeometry(4.6, 12.8, 5.0), OBSIDIAN, -9.8, 28.0, 1.8, -0.25, 0, 0.16));
+  parts.push(makePart(new THREE.BoxGeometry(4.6, 4.8, 13.5), OBSIDIAN, 8.8, 32.0, 7.8, -0.05, -0.15));
+  // Tall gnarled Skull-Brazier Staff extending forward-upward
+  parts.push(makePart(new THREE.CylinderGeometry(1.3, 1.5, 44.0, 6), OBSIDIAN_EDGE, 8.0, 28.5, 16.0, 0.24));
+  parts.push(makePart(new THREE.BoxGeometry(5.6, 5.4, 5.6), BONE, 8.0, 46.0, 20.6));
+  parts.push(makePart(new THREE.ConeGeometry(1.4, 6.8, 4), OBSIDIAN, 5.2, 51.4, 21.4, 0, 0, 0.28));
+  parts.push(makePart(new THREE.ConeGeometry(1.4, 6.8, 4), OBSIDIAN, 10.8, 51.4, 21.4, 0, 0, -0.28));
+  parts.push(makePart(new THREE.OctahedronGeometry(4.2, 0), EMBER, 8.0, 52.6, 21.8));
+
+  return mergeAndDispose(parts);
+}
+
+/**
+ * 11. 3D Abyssal Pit Juggernaut (`demon_juggernaut`, ~76u tall HUGE ground melee titan, facing +Z, hooves y = 0).
+ * Towering Diablo 4 Butcher / PoE 2 Siege-Demon brute dwarfing the 46.5u Paladin!
+ * Cracked basalt-crimson hide split by blazing magma seams, massive curved ram horns, spiked
+ * iron bastion pauldrons, riveted X-harness straps, skull chain-belt, and colossal cloven hooves.
+ */
+function buildPitJuggernautGeometry(): THREE.BufferGeometry {
+  const parts: ColoredPart[] = [];
+  const BASALT = 0x3b2122;
+  const BASALT_DARK = 0x261517;
+  const IRON = 0x4c474e;
+  const IRON_DARK = 0x27242a;
+  const HORN = 0x2a2220;
+  const MAGMA = 0xff6200;
+  const MAGMA_CORE = 0xffc83d;
+  const BONE = 0xd4cab8;
+
+  // Massive pillar legs & heavy armored greaves + giant cloven hooves at y = 0..24
+  parts.push(makePart(new THREE.BoxGeometry(10.5, 6.2, 12.6), HORN, -10.5, 3.1, 1.6));
+  parts.push(makePart(new THREE.BoxGeometry(10.5, 6.2, 12.6), HORN, 10.5, 3.1, 1.6));
+  parts.push(makePart(new THREE.BoxGeometry(11.2, 18.8, 11.2), IRON, -10.5, 15.2, 0));
+  parts.push(makePart(new THREE.BoxGeometry(11.2, 18.8, 11.2), IRON, 10.5, 15.2, 0));
+
+  // Heavy waist chain-belt + horned skull clasp + armored hip plates
+  parts.push(makePart(new THREE.BoxGeometry(31.0, 6.4, 21.0), IRON_DARK, 0, 26.8, 0.8));
+  parts.push(makePart(new THREE.BoxGeometry(11.2, 15.0, 3.6), BASALT_DARK, 0, 17.5, 10.5, -0.1));
+  parts.push(makePart(new THREE.BoxGeometry(8.6, 8.2, 5.0), BONE, 0, 27.2, 12.0));
+
+  // Colossal barrel-chested basalt-crimson hunched torso (y = 28..64)
+  parts.push(makePart(new THREE.BoxGeometry(33.5, 29.0, 22.5), BASALT, 0, 44.5, 1.4, 0.1));
+  parts.push(makePart(new THREE.BoxGeometry(28.0, 12.0, 19.5), BASALT_DARK, 0, 58.2, -1.8, 0.18));
+
+  // Blazing volcanic magma fissures across chest, back & forearms
+  parts.push(makePart(new THREE.BoxGeometry(4.2, 20.5, 23.8), MAGMA, 0, 45.2, 1.2));
+  parts.push(makePart(new THREE.BoxGeometry(22.0, 3.2, 23.6), MAGMA, 0, 48.0, 1.2, 0, 0, 0.22));
+  parts.push(makePart(new THREE.BoxGeometry(20.0, 2.8, 23.6), MAGMA_CORE, 0, 41.5, 1.2, 0, 0, -0.24));
+
+  // Riveted dark-iron X-harness straps across chest
+  parts.push(makePart(new THREE.BoxGeometry(4.6, 29.0, 24.4), IRON, 0, 44.5, 1.6, 0, 0, 0.56));
+  parts.push(makePart(new THREE.BoxGeometry(4.6, 29.0, 24.4), IRON, 0, 44.5, 1.6, 0, 0, -0.56));
+  parts.push(makePart(new THREE.TorusGeometry(4.6, 1.4, 6, 8), IRON_DARK, 0, 44.5, 13.4));
+
+  // Colossal spiked iron bastion pauldrons
+  parts.push(makePart(new THREE.SphereGeometry(11.2, 8, 6), IRON, -21.5, 54.5, 1.0, 0, 0, 0, 1.14, 0.9, 1.08));
+  parts.push(makePart(new THREE.SphereGeometry(11.2, 8, 6), IRON, 21.5, 54.5, 1.0, 0, 0, 0, 1.14, 0.9, 1.08));
+  parts.push(makePart(new THREE.ConeGeometry(3.4, 11.5, 5), IRON_DARK, -26.8, 62.5, 1.0, 0, 0, 0.55));
+  parts.push(makePart(new THREE.ConeGeometry(3.4, 11.5, 5), IRON_DARK, 26.8, 62.5, 1.0, 0, 0, -0.55));
+  parts.push(makePart(new THREE.ConeGeometry(3.0, 9.8, 5), IRON_DARK, -20.5, 64.5, 4.8, 0.35, 0, 0.2));
+  parts.push(makePart(new THREE.ConeGeometry(3.0, 9.8, 5), IRON_DARK, 20.5, 64.5, 4.8, 0.35, 0, -0.2));
+
+  // Brutal demon head sunk into traps + huge sweeping curved RAM HORNS (crown ~76u!)
+  parts.push(makePart(new THREE.BoxGeometry(13.6, 13.0, 13.4), BASALT_DARK, 0, 65.0, 5.0));
+  parts.push(makePart(new THREE.BoxGeometry(3.2, 2.2, 1.8), MAGMA_CORE, -3.2, 66.2, 11.6));
+  parts.push(makePart(new THREE.BoxGeometry(3.2, 2.2, 1.8), MAGMA_CORE, 3.2, 66.2, 11.6));
+  // Heavy sweeping ram horns
+  parts.push(makePart(new THREE.TorusGeometry(6.8, 2.3, 6, 8, Math.PI * 1.15), HORN, -8.8, 68.2, 4.2, 0.2, 0.35, 0.35));
+  parts.push(makePart(new THREE.TorusGeometry(6.8, 2.3, 6, 8, Math.PI * 1.15), HORN, 8.8, 68.2, 4.2, 0.2, -0.35, 2.75));
+
+  // Colossal shackled siege-breaker arms + glowing forearm magma seams
+  parts.push(makePart(new THREE.BoxGeometry(10.8, 28.0, 11.2), BASALT, -22.5, 36.5, 5.2, -0.35, 0, 0.14));
+  parts.push(makePart(new THREE.BoxGeometry(10.8, 28.0, 11.2), BASALT, 22.5, 36.5, 5.2, -0.35, 0, -0.14));
+  parts.push(makePart(new THREE.BoxGeometry(12.2, 6.2, 12.6), IRON, -23.0, 27.0, 9.4, -0.35, 0, 0.14));
+  parts.push(makePart(new THREE.BoxGeometry(12.2, 6.2, 12.6), IRON, 23.0, 27.0, 9.4, -0.35, 0, -0.14));
+  parts.push(makePart(new THREE.BoxGeometry(11.6, 3.4, 3.0), MAGMA, -22.5, 35.0, 10.6, -0.35, 0, 0.14));
+  parts.push(makePart(new THREE.BoxGeometry(11.6, 3.4, 3.0), MAGMA, 22.5, 35.0, 10.6, -0.35, 0, -0.14));
+
+  return mergeAndDispose(parts);
+}
+
+/**
  * High-throughput zero-GC Three.js InstancedMesh horde renderer for HEXVAULT (`v0.7.0-3d`).
  *
  * Renders 6 distinct Spider-Verse cel-shaded 3D Undead roles (`swarmer`, `mini_swarmer`,
@@ -558,6 +865,51 @@ export class EnemyInstanced3D {
         walkBobFreq: 7.8,
         waddleAmp: 0.14,
         shadowR: 23,
+      },
+      demon_imp: {
+        build: buildBrimstoneImpGeometry,
+        centerY: 14,
+        outlinePush: 0.95,
+        walkBobAmp: 2.8,
+        walkBobFreq: 13.8,
+        waddleAmp: 0.16,
+        shadowR: 12,
+      },
+      demon_cultist: {
+        build: buildEmberCultistGeometry,
+        centerY: 19,
+        outlinePush: 1.05,
+        walkBobAmp: 1.8,
+        walkBobFreq: 8.2,
+        waddleAmp: 0.08,
+        shadowR: 14,
+      },
+      demon_brute: {
+        build: buildHellBruteGeometry,
+        centerY: 29,
+        outlinePush: 1.35,
+        walkBobAmp: 2.6,
+        walkBobFreq: 8.4,
+        waddleAmp: 0.1,
+        shadowR: 22,
+      },
+      demon_warlock: {
+        build: buildAbyssalWarlockGeometry,
+        centerY: 27,
+        outlinePush: 1.2,
+        walkBobAmp: 1.9,
+        walkBobFreq: 6.4,
+        waddleAmp: 0.05,
+        shadowR: 18,
+      },
+      demon_juggernaut: {
+        build: buildPitJuggernautGeometry,
+        centerY: 38,
+        outlinePush: 1.75,
+        walkBobAmp: 3.1,
+        walkBobFreq: 6.0,
+        waddleAmp: 0.11,
+        shadowR: 32,
       },
     };
 
@@ -693,7 +1045,22 @@ export class EnemyInstanced3D {
   }
 
   private resolveVisualRole(e: EnemyState): VisualEnemyRole {
-    if (e.defId === 'mini_swarmer') return 'mini_swarmer';
+    switch (e.defId) {
+      case 'mini_swarmer':
+        return 'mini_swarmer';
+      case 'demon_imp':
+        return 'demon_imp';
+      case 'demon_cultist':
+        return 'demon_cultist';
+      case 'demon_brute':
+        return 'demon_brute';
+      case 'demon_warlock':
+        return 'demon_warlock';
+      case 'demon_juggernaut':
+        return 'demon_juggernaut';
+      default:
+        break;
+    }
     switch (e.role) {
       case 'charger':
         return 'charger';

@@ -320,9 +320,11 @@ export class GroundMap3D {
     const cx = map.width * 0.5;
     const cz = map.height * 0.5;
     this.abyssMesh.position.set(cx, -1.5, cz);
+    this.abyssMat.color.setHex(hexToNumber(map.abyssColor, 0x0d1310));
 
     // 1. 100% FLAT painted top-down ground plane at y = 0
-    const groundUrl = map.isCamp ? './assets/ground_camp.jpg' : './assets/ground_citadel.jpg';
+    const groundUrl =
+      map.groundTexture ?? (map.isCamp ? './assets/ground_camp.jpg' : './assets/ground_citadel.jpg');
     const groundTex = this.getOrLoadGroundTexture(groundUrl);
     const groundGeom = this.trackGeom(new THREE.PlaneGeometry(map.width, map.height));
     groundGeom.rotateX(-Math.PI / 2);
@@ -354,7 +356,7 @@ export class GroundMap3D {
     const innerH = Math.max(64, map.height - inset * 2);
     const cx = map.width * 0.5;
     const cz = map.height * 0.5;
-    const accent = map.isCamp ? 0xffe600 : 0x00f5a0;
+    const accent = hexToNumber(map.themeAccentColor, map.isCamp ? 0xffe600 : 0x00f5a0);
 
     const barThick = 4.5;
     const inkThick = 9.0;
