@@ -1,7 +1,7 @@
 # HEXVAULT — Project State
 
 ## Resume Prompt
-Continue building **HEXVAULT** (Spider-Verse graphic-novel **Real-Time 3D Three.js** Cel-Shaded Isometric Medieval Undead Extraction Survivors-like with 100% flat painted ground maps & 10-min *Halls of Torment* pacing) inside `/Users/arturstitovs/Desktop/antigravity/my game`. Read `PROJECT_STATE.md` first, run `npm run typecheck && npm run test`, and continue with Milestone 8 (Biome 2 / Boss 2 / Audio Polish / Native Packaging).
+Read `PROJECT_STATE.md` and `assets/blender-refs/STYLE_BIBLE.md` inside `/Users/arturstitovs/Desktop/antigravity/my game` (note the 4 user style references in `assets/blender-refs/style-references/`). Continue generating the remaining faceted low-poly 3D Blender turnaround sheets (`assets/blender-refs-lowpoly/`) matching the 4 uploaded low-poly 3D examples and upgrade `src/render3d/` shaders/timing with true *Across the Spider-Verse* halftone, cross-hatching, stepped 12/24 FPS animation, smear frames & CMYK misregistration!
 
 ## Current Status — `v0.7.0-3d` (Real-Time Three.js 3D Cel-Shaded Engine, Flat Painted Ground Maps & 10-Min HoT Pacing) COMPLETE
 - **Live Playable Build (GitHub Pages / Installable PWA):** https://pixelprofitsia.github.io/hexvault/
@@ -14,6 +14,8 @@ Continue building **HEXVAULT** (Spider-Verse graphic-novel **Real-Time 3D Three.
   - **Live Browser Verification (Desktop `1600×1000` + Mobile Landscape `844×390?mobile=1`):** **0 console/network errors**, steady **`60 FPS` (`0.50 ms` sim, `1.90 ms` render)** @ **`457` 3D undead + towering 3D Lord Frankenstein**.
 
 ## Delivered Inventory (`v0.1.0-m1` → `v0.7.0-3d`)
+- **New Visual Art Direction (`assets/blender-refs/STYLE_BIBLE.md` + `assets/blender-refs/style-references/`):**
+  - Locked clean **stylized faceted low-poly 3D** character aesthetic (3-view Front/Side/Back A-pose matte faceted 3D renders on `#E4E8ED`, zero baked 2D black outlines) paired with real-time ***Across the Spider-Verse*** Three.js runtime shaders (light-reactive halftone + cross-hatching, stepped 12/24 FPS animation, geometric smear frames & CMYK print misregistration). Proof-of-style low-poly samples started in `assets/blender-refs-lowpoly/`.
 - **Blender 3D Orthographic Reference Kit (`assets/blender-refs/`, `scripts/slice_blender_refs.py`):**
   - 12 crisp 16:9 orthographic 4-view turnaround & weapon blueprint sheets (`sheets/01`..`12`), auto-sliced into **42 baseline-aligned transparent PNGs** (`views/<slug>/01_front..04_right.png`), one-click Blender importer (`blender_load_refs.py`), setup/GLB export guide (`README_BLENDER.md`), and master overview (`blender_refs_contact_sheet.png`).
 - **Real-Time 3D Three.js Cel-Shaded Engine (`src/render3d/`, `v0.7.0-3d`):**
